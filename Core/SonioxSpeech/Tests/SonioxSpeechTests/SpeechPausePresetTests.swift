@@ -66,7 +66,7 @@ final class SpeechPausePresetTests: XCTestCase {
         var comfort = CommandAudio(endAfterSilence: SpeechPausePreset.comfort.seconds)
         XCTAssertEqual(try comfort.append(speech + silence + speech + silence + silence + silence).count, 1)
         var normal = CommandAudio(endAfterSilence: SpeechPausePreset.normal.seconds)
-        XCTAssertEqual(try normal.append(speech + silence + speech + silence).count, 1)
+        XCTAssertEqual(try normal.append(speech + silence + speech + silence + silence).count, 1)
         XCTAssertEqual(try normal.append(silence).count, 1)
     }
 
