@@ -17,6 +17,16 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.6.1",
+          "buildVersion": "12",
+          "size": 1011111,
+          "sha256": "09479910af52de41eac2154f322e8f99908b153c9c6aefad0520689f57b74dc0",
+          "minOSVersion": "26.5",
+          "downloadURL": "https://github.com/powerintention/stardive/releases/download/v1.6.1/Stardive.ipa",
+          "date": "2026-12-24T22:42:03Z",
+          "localizedDescription": "Stardive PI 1.6.1 · build 12"
+        },
+        {
           "version": "0.1.0",
           "buildVersion": "7",
           "date": "2026-12-24T16:45:36Z",
