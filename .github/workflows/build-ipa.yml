@@ -11,8 +11,8 @@ permissions:
 
 jobs:
   build:
-    timeout-minutes: 18
-    runs-on: macos-26
+    timeout-minutes: 40
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -51,14 +51,25 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           "$HOME/.local/bin/xcodegen" --version
 
-      - name: Test the Swift packages on macOS
-        timeout-minutes: 10
-        run: |
-          for p in Core/AgentLoop Core/ActionModels Core/SonioxSpeech Core/RunnerClient Core/StardiveProtocol; do
-            echo "::group::$p"
-            swift test --package-path "$p"
-            echo "::endgroup::"
-          done
+      - name: Test AgentLoop
+        timeout-minutes: 15
+        run: swift test --package-path Core/AgentLoop
+
+      - name: Test ActionModels
+        timeout-minutes: 15
+        run: swift test --package-path Core/ActionModels
+
+      - name: Test SonioxSpeech
+        timeout-minutes: 15
+        run: swift test --package-path Core/SonioxSpeech
+
+      - name: Test RunnerClient
+        timeout-minutes: 15
+        run: swift test --package-path Core/RunnerClient
+
+      - name: Test StardiveProtocol
+        timeout-minutes: 15
+        run: swift test --package-path Core/StardiveProtocol
 
       - name: Generate the Xcode project
         run: |
