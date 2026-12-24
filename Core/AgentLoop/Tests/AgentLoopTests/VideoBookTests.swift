@@ -3,6 +3,20 @@ import XCTest
 
 final class VideoBookTests: XCTestCase {
     let safari = VideoBook.apps[0]
+    func testInitialIdentityAndRestart() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = VideoStore(defaults: defaults)
+        let first = try store.update { _ in }
+        let id = first.rules[0].id
+        try store.update { b in
+            let i = try XCTUnwrap(b.rules.firstIndex { $0.id == id })
+            b.rules[i].enabled = true
+        }
+        let after = try VideoStore(defaults: defaults).update { _ in }
+        XCTAssertEqual(after.match("agrandis", app: safari)?.id, id)
+    }
     func testLesson() throws {
         var b = VideoBook()
         try b.teach("Quand je dis cinéma, je veux pause puis plein écran", app: safari)

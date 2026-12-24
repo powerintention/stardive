@@ -102,15 +102,17 @@ public final class VideoStore: @unchecked Sendable {
     public static let shared = VideoStore()
     private let lock = NSLock()
     private let key = "pi.video.book.1"
-    private init() {}
+    private let defaults: UserDefaults
+    init(defaults: UserDefaults = .standard) { self.defaults = defaults }
     @discardableResult public func update(_ edit: (inout VideoBook) throws -> Void) throws -> VideoBook {
         lock.lock()
         defer { lock.unlock() }
-        var book = try UserDefaults.standard.data(forKey: key).map { try JSONDecoder().decode(VideoBook.self, from: $0) } ?? VideoBook.seeds()
+        let stored = defaults.data(forKey: key)
+        var book = try stored.map { try JSONDecoder().decode(VideoBook.self, from: $0) } ?? VideoBook.seeds()
         let previous = book
         try edit(&book)
-        if book == previous { return book }
-        UserDefaults.standard.set(try JSONEncoder().encode(book), forKey: key)
+        if stored != nil && book == previous { return book }
+        defaults.set(try JSONEncoder().encode(book), forKey: key)
         return book
     }
 }
