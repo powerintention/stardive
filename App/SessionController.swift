@@ -141,13 +141,11 @@ final class SessionController: ObservableObject {
             let model: (any ActionModel)?
             if strictLocal {
                 model = nil
-                recognizer = nil
-                speechName = "Apple Speech local"
                 log.add("Local shortcuts only")
             } else {
                 model = try makeModel()
-                if listening { try prepareSpeech() }
             }
+            if listening { try prepareSpeech() }
             guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
             try Task.checkCancellation()
             await island.start(.init(phase: .thinking, label: "Starting", heard: ""))
@@ -324,6 +322,12 @@ final class SessionController: ObservableObject {
     }
 
     private func prepareSpeech() throws {
+        // Also invoked after audio route changes. Never restore a remote recognizer here.
+        if strictLocal {
+            recognizer = nil
+            speechName = "Apple Speech local"
+            return
+        }
         switch voiceChoice {
         case .automatic, .soniox:
             if let key = SecretStore.get(.soniox) {
