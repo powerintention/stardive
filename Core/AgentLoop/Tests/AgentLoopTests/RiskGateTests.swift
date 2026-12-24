@@ -111,3 +111,20 @@ final class RiskGateTests: XCTestCase {
         XCTAssertEqual(RiskGate.words(in: "Buy for $4.99"), ["buy", "for", "4", "99"])
     }
 }
+
+extension RiskGateTests {
+    func testFrenchAndSpanishControlsThatSendPostPayBuyOrDeleteAreRisky() {
+        for label in ["Envoyer", "Envoyer le message", "Publier", "Poster", "Répondre", "Payer", "Payer maintenant",
+                      "Acheter", "Commander", "Confirmer", "S’abonner", "Supprimer", "Effacer", "Corbeille",
+                      "Enviar", "Publicar", "Responder", "Pagar", "Comprar", "Confirmar", "Eliminar", "Borrar"] {
+            XCTAssertEqual(risk(ofTapping: "Button", label), "Tap \(label)", label)
+        }
+        XCTAssertEqual(risk(ofTapping: "Button", "", identifier: "envoyerButton"), "Tap envoyerButton")
+    }
+
+    func testOrdinaryFrenchAndSpanishControlsAreNotRisky() {
+        for label in ["Retour", "Rechercher", "Annuler", "Terminé", "Atrás", "Buscar", "Cancelar", "Listo"] {
+            XCTAssertNil(risk(ofTapping: "Button", label), label)
+        }
+    }
+}

@@ -38,7 +38,13 @@ struct StardiveShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: StartSessionIntent(),
-            phrases: ["Start \(.applicationName)"],
+            phrases: [
+                "Start \(.applicationName)",
+                "Démarre \(.applicationName)",
+                "Lance \(.applicationName)",
+                "Inicia \(.applicationName)",
+                "Empieza \(.applicationName)",
+            ],
             shortTitle: "Start Stardive",
             systemImageName: "waveform"
         )

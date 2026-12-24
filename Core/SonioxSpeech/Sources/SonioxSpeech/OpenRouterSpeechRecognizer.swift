@@ -35,6 +35,8 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     private let audio: AsyncStream<Data>
     private let apiKey: String
     private let model: Model
+    /// ISO 639-1 code for recorded-command transcription; nil lets the model detect the language.
+    private let language: String?
     private let makeSocket: @Sendable (URLRequest) -> any SonioxSocket
     private let session: URLSession
     private var socket: (any SonioxSocket)?
@@ -42,15 +44,16 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     private var started = false
     private var stopped = false
 
-    public init(apiKey: String, model: Model) {
-        self.init(apiKey: apiKey, model: model, session: URLSession(configuration: .ephemeral),
+    public init(apiKey: String, model: Model, language: String? = nil) {
+        self.init(apiKey: apiKey, model: model, language: language, session: URLSession(configuration: .ephemeral),
                   makeSocket: { URLSessionSonioxSocket(request: $0) })
     }
 
-    init(apiKey: String, model: Model, session: URLSession,
+    init(apiKey: String, model: Model, language: String? = nil, session: URLSession,
          makeSocket: @escaping @Sendable (URLRequest) -> any SonioxSocket) {
         self.apiKey = apiKey
         self.model = model
+        self.language = language
         self.session = session
         self.makeSocket = makeSocket
         (events, output) = AsyncStream.makeStream()
@@ -173,9 +176,11 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
         request.httpMethod = "POST"
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
+        var body: [String: Any] = [
             "model": model.rawValue, "input_audio": ["format": "wav", "data": wav.base64EncodedString()]
-        ])
+        ]
+        if let language { body["language"] = language }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await session.data(for: request)
         try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw Failure.invalidReply }

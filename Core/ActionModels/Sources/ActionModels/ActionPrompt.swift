@@ -3,6 +3,16 @@ import StardiveProtocol
 
 /// What every action model is told: the system prompt and the text describing one request.
 public enum ActionPrompt {
+    private static let languageLock = NSLock()
+    nonisolated(unsafe) private static var storedResponseLanguage: String?
+
+    /// The language the model writes say, confirm and done text in, such as "French".
+    /// nil adds no instruction, which keeps the original behaviour.
+    public static var responseLanguage: String? {
+        get { languageLock.withLock { storedResponseLanguage } }
+        set { languageLock.withLock { storedResponseLanguage = newValue } }
+    }
+
     /// Teaches the action lines of `Action` and when to use them, with positions in
     /// `coordinates`. Kept short: every prompt token adds latency to every step.
     public static func system(coordinates: ModelCoordinates = .points) -> String {
@@ -16,6 +26,9 @@ public enum ActionPrompt {
             tapPoint = "tap a point, 0-1000 across and 0-1000 down the screen"
             readPoint = "read it from the screenshot"
         }
+        let languageRule = responseLanguage.map {
+            "\n        - Write the text of say, confirm and done in \($0), unless the instruction asks for another language."
+        } ?? ""
         return """
         You operate the user's iPhone. Each message gives their instruction, the steps already \
         taken, the screen size, a numbered list of visible elements and usually a screenshot.
@@ -47,7 +60,7 @@ public enum ActionPrompt {
         - The dark pill at the top centre of the screenshot is this assistant's own status. Ignore it.
         - type needs a focused field: tap the field first unless the keyboard is up.
         - Right before an action that sends, posts, pays, buys or deletes, emit confirm "<what it will do>".
-        - Answer questions with say, from what is on the screen.
+        - Answer questions with say, from what is on the screen.\(languageRule)
         - An instruction marked unfinished is cut off mid-sentence: the user is still speaking, \
         and you will be asked again as they say more. Emit only the steps that are already \
         certain whatever they say next, such as opening the app they named, then stop. If \

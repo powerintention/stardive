@@ -21,25 +21,36 @@ enum LocalCommand: Equatable {
 
     init?(utterance: String) {
         switch Self.normalised(utterance) {
-        case "stop", "stop it", "cancel", "cancel it", "cancel that", "never mind", "nevermind":
+        case "stop", "stop it", "cancel", "cancel it", "cancel that", "never mind", "nevermind",
+             // French
+             "arrete", "arrete toi", "arretez", "arretez vous", "annule", "annule ca", "annule tout",
+             // Spanish
+             "para", "parate", "detente", "deten", "cancela", "cancela eso", "cancelar":
             self = .stop
-        case "home", "go home":
+        case "home", "go home",
+             "accueil", "ecran daccueil", "va a laccueil", "retour a laccueil",
+             "inicio", "pantalla de inicio", "ir a inicio", "ve a inicio":
             self = .home
-        case "scroll down":
+        case "scroll down", "descends", "descend", "descendre", "defile vers le bas", "baja", "desplazate hacia abajo":
             self = .scrollDown
-        case "scroll up":
+        case "scroll up", "monte", "remonte", "monter", "defile vers le haut", "sube", "desplazate hacia arriba":
             self = .scrollUp
         default:
             return nil
         }
     }
 
-    private static let filler: Set<String> = ["please", "ok", "okay", "now", "just", "um", "uh"]
+    private static let filler: Set<String> = [
+        "please", "ok", "okay", "now", "just", "um", "uh",
+        "euh", "stp", "svp", "sil", "te", "plait", "vous", "hey", "dis",
+        "por", "favor", "oye", "eh",
+    ]
 
     /// Lower-case words joined by single spaces, without punctuation, filler or stutters.
     static func normalised(_ utterance: String) -> String {
         var words: [String] = []
         let spoken = utterance.lowercased()
+            .folding(options: .diacriticInsensitive, locale: nil)
             .replacingOccurrences(of: "'", with: "")
             .replacingOccurrences(of: "\u{2019}", with: "")
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber })

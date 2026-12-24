@@ -25,6 +25,14 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
+      - name: Test the Swift packages on macOS
+        run: |
+          for p in Core/AgentLoop Core/ActionModels Core/SonioxSpeech Core/RunnerClient Core/StardiveProtocol; do
+            echo "::group::$p"
+            swift test --package-path "$p"
+            echo "::endgroup::"
+          done
+
       - name: Generate the Xcode project
         run: |
           # Keep the upstream release bundle ID so the IPA updates an installed Stardive in place.

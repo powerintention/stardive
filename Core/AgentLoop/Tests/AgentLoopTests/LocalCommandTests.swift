@@ -23,3 +23,27 @@ final class LocalCommandTests: XCTestCase {
         }
     }
 }
+
+extension LocalCommandTests {
+    func testFrenchAndSpanishCommands() {
+        for utterance in ["Arrête", "arrête-toi !", "Arrêtez", "Annule", "euh, annule stp", "S’il te plaît, arrête"] {
+            XCTAssertEqual(LocalCommand(utterance: utterance), .stop, utterance)
+        }
+        for utterance in ["Para", "¡Para!", "Detente", "Cancela", "Por favor, cancela"] {
+            XCTAssertEqual(LocalCommand(utterance: utterance), .stop, utterance)
+        }
+        XCTAssertEqual(LocalCommand(utterance: "Accueil"), .home)
+        XCTAssertEqual(LocalCommand(utterance: "Écran d’accueil"), .home)
+        XCTAssertEqual(LocalCommand(utterance: "Inicio"), .home)
+        XCTAssertEqual(LocalCommand(utterance: "Descends"), .scrollDown)
+        XCTAssertEqual(LocalCommand(utterance: "Baja"), .scrollDown)
+        XCTAssertEqual(LocalCommand(utterance: "Monte"), .scrollUp)
+        XCTAssertEqual(LocalCommand(utterance: "Sube, por favor"), .scrollUp)
+    }
+
+    func testAFrenchOrSpanishCommandInsideALongerInstructionIsNotLocal() {
+        for utterance in ["arrête le minuteur", "annule mon alarme de demain", "descends et appuie sur Envoyer", "para el temporizador"] {
+            XCTAssertNil(LocalCommand(utterance: utterance), utterance)
+        }
+    }
+}

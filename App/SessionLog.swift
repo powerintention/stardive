@@ -7,6 +7,7 @@ import StardiveProtocol
 final class SessionLog: @unchecked Sendable {
     private let lock = NSLock()
     private var lines: [String] = []
+    private var datedLines: [(Date, String)] = []
     private var taps: [String] = []
     private let limit = 400
     private let started = Date()
@@ -15,13 +16,25 @@ final class SessionLog: @unchecked Sendable {
         let stamp = String(format: "%7.2f", Date().timeIntervalSince(started))
         lock.lock()
         lines.append("\(stamp)  \(line)")
+        datedLines.append((Date(), line))
         if lines.count > limit { lines.removeFirst(lines.count - limit) }
+        if datedLines.count > limit { datedLines.removeFirst(datedLines.count - limit) }
         lock.unlock()
     }
 
     var recent: [String] {
         lock.lock(); defer { lock.unlock() }
         return lines
+    }
+
+    /// The log lines with the Paris date and time each was written.
+    var recentInParisTime: [String] {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "Europe/Paris")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        lock.lock(); defer { lock.unlock() }
+        return datedLines.map { "\(formatter.string(from: $0.0))  \($0.1)" }
     }
 
     var recentTaps: [String] {

@@ -10,6 +10,9 @@ public struct AgentLoopConfig: Sendable {
     /// Length of the cancellable countdown in whole seconds. Zero skips the countdown
     /// but risky actions still wait for the end of the sentence.
     public var confirmationSeconds: Int
+    /// Prudent mode: also count down before typing text and before pressing Return,
+    /// even when the screen does not look like a place where Return sends something.
+    public var confirmBeforeTypingAndEnter: Bool
     /// How long "Done", an error, "Stopped" or "Cancelled" stays up before the status returns
     /// to listening.
     public var outcomePause: TimeInterval
@@ -40,6 +43,7 @@ public struct AgentLoopConfig: Sendable {
         maxActions: Int = 25,
         maxModelCalls: Int = 12,
         confirmationSeconds: Int = 3,
+        confirmBeforeTypingAndEnter: Bool = false,
         outcomePause: TimeInterval = 1.2,
         correctionWindow: TimeInterval = 5,
         glanceFreshness: TimeInterval = 0.7,
@@ -53,6 +57,7 @@ public struct AgentLoopConfig: Sendable {
         self.maxActions = maxActions
         self.maxModelCalls = maxModelCalls
         self.confirmationSeconds = confirmationSeconds
+        self.confirmBeforeTypingAndEnter = confirmBeforeTypingAndEnter
         self.outcomePause = outcomePause
         self.correctionWindow = correctionWindow
         self.glanceFreshness = glanceFreshness

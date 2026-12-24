@@ -37,7 +37,7 @@ struct SettingsView: View {
                     .pickerStyle(.menu)
                     .accessibilityIdentifier("apple-speech-language")
                 } footer: {
-                    Text("The language Apple Speech listens for. It applies from the next Talk session.")
+                    Text("The language used for voice input with Apple Speech, Soniox and OpenRouter, and for the assistant’s replies. It applies from the next Talk session.")
                 }
 
                 Section {
@@ -57,6 +57,16 @@ struct SettingsView: View {
                     } message: {
                         Text("Stardive can send messages, post, make payments, or delete items immediately, even if it misunderstands you. You won’t have time to cancel. This stays on until you turn it off.")
                     }
+                    if !session.skipActionCountdowns {
+                        Picker("Countdown", selection: $session.countdownSeconds) {
+                            ForEach(SessionController.countdownChoices, id: \.self) { seconds in
+                                Text("\(seconds) seconds").tag(seconds)
+                            }
+                        }
+                        .accessibilityIdentifier("countdown-seconds")
+                        Toggle("Confirm before typing or pressing Return", isOn: $session.confirmTypingAndEnter)
+                            .accessibilityIdentifier("confirm-typing-enter")
+                    }
                 } header: {
                     Text("Safety")
                 } footer: {
@@ -65,9 +75,21 @@ struct SettingsView: View {
                          : "By default, Stardive gives you three seconds to cancel actions it identifies as risky.")
                 }
 
-                Section("Diagnostics") {
+                Section {
                     NavigationLink("Recent taps") { RecentTapsView() }
                         .accessibilityIdentifier("recent-taps")
+                    LabeledContent("Session usage", value: session.sessionUsageText)
+                        .accessibilityIdentifier("session-usage")
+                    if let url = session.exportLogFile() {
+                        ShareLink(item: url) {
+                            Label("Export session log", systemImage: "square.and.arrow.up")
+                        }
+                        .accessibilityIdentifier("export-log")
+                    }
+                } header: {
+                    Text("Diagnostics")
+                } footer: {
+                    Text("Usage counts the action model’s tokens since the last Talk started, this launch. The cost is an estimate from OpenRouter base prices. The exported log can contain what was heard and typed; it is stamped in Paris time.")
                 }
             }
             .navigationTitle("Settings")

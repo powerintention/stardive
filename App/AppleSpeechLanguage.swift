@@ -29,6 +29,36 @@ enum AppleSpeechLanguage: String, CaseIterable, Identifiable {
         UserDefaults.standard.string(forKey: defaultsKey).flatMap(AppleSpeechLanguage.init(rawValue:)) ?? defaultLanguage
     }
 
+    /// ISO 639-1 code for Soniox and OpenRouter; nil for Auto, which lets them detect the language.
+    var languageCode: String? {
+        switch self {
+        case .french: "fr"
+        case .spanish: "es"
+        case .english: "en"
+        case .auto: nil
+        }
+    }
+
+    /// Hints for Soniox: empty lets it detect any language.
+    var sonioxLanguageHints: [String] { languageCode.map { [$0] } ?? [] }
+
+    /// The language the action model writes its say, confirm and done messages in.
+    var responseLanguageName: String {
+        switch self {
+        case .french: return "French"
+        case .spanish: return "Spanish"
+        case .english: return "English"
+        case .auto:
+            switch Locale.current.language.languageCode?.identifier {
+            case "fr": return "French"
+            case "es": return "Spanish"
+            case "en": return "English"
+            case let code?: return Locale(identifier: "en").localizedString(forLanguageCode: code) ?? "the user's language"
+            case nil: return "the user's language"
+            }
+        }
+    }
+
     var locale: Locale {
         self == .auto ? .current : Locale(identifier: rawValue)
     }

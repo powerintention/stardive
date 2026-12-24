@@ -7,7 +7,8 @@ import StardiveProtocol
 /// Taps are judged by every listed element under the point touched (the centre of the element
 /// for `tap`), because a tap on the price text inside a "Pay" button presses the button. An
 /// element's label and identifier are split into words, so "sendButton" and "Place Order" match
-/// and "Posts" or "Payments" do not. Three kinds of element are never flagged, and a tap aimed
+/// and "Posts" or "Payments" do not. English, French and Spanish control names are recognised,
+/// with accents ignored ("Répondre" matches "repondre"). Three kinds of element are never flagged, and a tap aimed
 /// at one is never risky: keys (the keyboard's and Calculator's "Delete" erase a character),
 /// text fields (tapping "Reply" or "Message" only focuses it) and switches. A label longer than
 /// `longestControlName` words is content, such as a mail preview that happens to say "confirm",
@@ -49,14 +50,31 @@ enum RiskGate {
         ["send"], ["resend"], ["post"], ["repost"], ["reply"], ["tweet"], ["retweet"], ["publish"], ["submit"],
         ["pay"], ["buy"], ["purchase"], ["subscribe"], ["donate"], ["checkout"], ["transfer"], ["confirm"],
         ["place", "order"], ["order", "now"], ["complete", "order"],
+        // French
+        ["envoyer"], ["envoie"], ["envoyez"], ["envoi"], ["renvoyer"], ["publier"], ["publie"], ["publiez"],
+        ["poster"], ["poste"], ["postez"], ["repondre"], ["reponds"], ["repondez"], ["payer"], ["payez"], ["paie"],
+        ["acheter"], ["achetez"], ["achat"], ["commander"], ["commandez"], ["confirmer"], ["confirmez"],
+        ["sabonner"], ["abonner"], ["valider", "et", "payer"], ["passer", "la", "commande"],
+        // Spanish
+        ["enviar"], ["envia"], ["envie"], ["reenviar"], ["publicar"], ["publica"], ["responder"], ["responde"],
+        ["pagar"], ["paga"], ["comprar"], ["compra"], ["suscribirse"], ["suscribir"], ["confirmar"], ["confirma"],
+        ["realizar", "pedido"], ["hacer", "pedido"], ["finalizar", "compra"],
     ]
 
     /// Words that name destroying something.
-    private static let deleting: [[String]] = [["delete"], ["remove"], ["erase"], ["trash"]]
+    private static let deleting: [[String]] = [
+        ["delete"], ["remove"], ["erase"], ["trash"],
+        // French
+        ["supprimer"], ["supprime"], ["supprimez"], ["effacer"], ["efface"], ["effacez"], ["corbeille"],
+        // Spanish
+        ["eliminar"], ["elimina"], ["borrar"], ["borra"], ["papelera"],
+    ]
 
     /// Words in a text field's name that mark it as a message or comment box.
     private static let messaging: [[String]] = [
         ["message"], ["imessage"], ["reply"], ["comment"], ["chat"], ["send"], ["post"], ["tweet"],
+        // French and Spanish
+        ["reponse"], ["commentaire"], ["repondre"], ["mensaje"], ["comentario"], ["responder"], ["respuesta"],
     ]
 
     private static func isNeverRisky(_ element: ScreenElement) -> Bool {
@@ -98,7 +116,10 @@ enum RiskGate {
                 words.append(current)
                 current = ""
             }
-            if isWordCharacter { current += character.lowercased() }
+            // Accents are folded so "Répondre" and "répondre" match the same word.
+            if isWordCharacter {
+                current += String(character).folding(options: .diacriticInsensitive, locale: nil).lowercased()
+            }
             previousWasLowercase = character.isLowercase
         }
         if !current.isEmpty { words.append(current) }

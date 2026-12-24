@@ -23,6 +23,12 @@ final class SpeechPipeline {
     /// Called on the main queue once per finished utterance.
     var onUtterance: ((String) -> Void)?
 
+    /// Names Apple Speech should prefer when they sound like ordinary words.
+    static let contextualStrings = [
+        "Notion", "PILOES", "FMW", "FaM", "FlaM", "FloW", "FloWork", "FarM", "FarMa", "FraM", "FolloWork",
+        "Ikigai", "Stardive", "OpenRouter", "Jev",
+    ]
+
     /// Seconds without a transcript change that end an utterance.
     var endpointSilence: TimeInterval = 0.7
 
@@ -79,6 +85,7 @@ final class SpeechPipeline {
         guard running, let recognizer else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
+        request.contextualStrings = Self.contextualStrings
         onDevice = recognizer.supportsOnDeviceRecognition
         request.requiresOnDeviceRecognition = onDevice
 

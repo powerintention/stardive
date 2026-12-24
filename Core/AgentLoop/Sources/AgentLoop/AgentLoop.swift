@@ -580,6 +580,9 @@ public actor AgentLoop {
                     }
                     if config.confirmationSeconds > 0, let risk = announcedRisk ?? RiskGate.risk(of: action, in: observation) {
                         try await countDown(to: risk)
+                    } else if config.confirmationSeconds > 0, config.confirmBeforeTypingAndEnter,
+                              (action == .enter || { if case .type = action { return true } else { return false } }()), announcedRisk == nil {
+                        try await countDown(to: action == .enter ? "Press Return" : "Type text")
                     }
                     announcedRisk = nil
                     // Taps that follow in the same reply go to the phone with this one, as

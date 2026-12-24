@@ -38,6 +38,16 @@ final class SessionController: ObservableObject {
     @Published var skipActionCountdowns = UserDefaults.standard.bool(forKey: "skipActionCountdowns") {
         didSet { UserDefaults.standard.set(skipActionCountdowns, forKey: "skipActionCountdowns") }
     }
+    /// Length of the cancellable countdown before risky actions: 3, 5 or 8 seconds.
+    static let countdownChoices = [3, 5, 8]
+    @Published var countdownSeconds = SessionController.countdownChoices.contains(UserDefaults.standard.integer(forKey: "countdownSeconds"))
+        ? UserDefaults.standard.integer(forKey: "countdownSeconds") : 3 {
+        didSet { UserDefaults.standard.set(countdownSeconds, forKey: "countdownSeconds") }
+    }
+    /// Prudent mode: also count down before typing text and before pressing Return.
+    @Published var confirmTypingAndEnter = UserDefaults.standard.bool(forKey: "confirmTypingAndEnter") {
+        didSet { UserDefaults.standard.set(confirmTypingAndEnter, forKey: "confirmTypingAndEnter") }
+    }
     @Published var appleSpeechLanguage = AppleSpeechLanguage.saved {
         didSet { UserDefaults.standard.set(appleSpeechLanguage.rawValue, forKey: AppleSpeechLanguage.defaultsKey) }
     }
@@ -67,6 +77,11 @@ final class SessionController: ObservableObject {
     private var startedAt: Date?
     private var modelName = ""
     private var lastTask: TaskMetrics?
+    /// Tokens used by action-model calls since this session started, and their estimated cost.
+    @Published private(set) var sessionPromptTokens = 0
+    @Published private(set) var sessionCompletionTokens = 0
+    @Published private(set) var sessionEstimatedCost: Double?
+    private var sessionModelID = ""
     private var log = SessionLog()
 
     private init() {
@@ -96,6 +111,9 @@ final class SessionController: ObservableObject {
         problem = ""
         utterances = []
         lastTask = nil
+        sessionPromptTokens = 0
+        sessionCompletionTokens = 0
+        sessionEstimatedCost = nil
         log.add("session started")
         phase = .thinking
         label = "Starting"
@@ -111,10 +129,13 @@ final class SessionController: ObservableObject {
             try Task.checkCancellation()
             self.phone = phone
             var config = AgentLoopConfig()
-            if skipActionCountdowns { config.confirmationSeconds = 0 }
+            config.confirmationSeconds = skipActionCountdowns ? 0 : countdownSeconds
+            config.confirmBeforeTypingAndEnter = confirmTypingAndEnter
+            ActionPrompt.responseLanguage = appleSpeechLanguage.responseLanguageName
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
             self.loop = loop
             modelName = model.name
+            sessionModelID = actionChoice.primaryID
             if listening {
                 try await startListening(loop: loop)
             } else {
@@ -275,7 +296,7 @@ final class SessionController: ObservableObject {
         switch voiceChoice {
         case .automatic, .soniox:
             if let key = SecretStore.get(.soniox) {
-                recognizer = SonioxSpeechRecognizer(apiKey: key)
+                recognizer = SonioxSpeechRecognizer(apiKey: key, languageHints: appleSpeechLanguage.sonioxLanguageHints)
                 speechName = "soniox"
             } else if voiceChoice == .soniox {
                 throw Failure.missingKey("Soniox")
@@ -286,7 +307,7 @@ final class SessionController: ObservableObject {
             speechName = "apple"
         case .openRouter(let model):
             guard let key = SecretStore.get(.openrouter) else { throw Failure.missingKey("OpenRouter") }
-            recognizer = OpenRouterSpeechRecognizer(apiKey: key, model: model)
+            recognizer = OpenRouterSpeechRecognizer(apiKey: key, model: model, language: appleSpeechLanguage.languageCode)
             speechName = model.rawValue
         }
     }
@@ -335,6 +356,7 @@ final class SessionController: ObservableObject {
             for await metrics in loop.metrics {
                 guard !Task.isCancelled else { break }
                 self?.lastTask = metrics
+                self?.addUsage(metrics)
                 let early = metrics.startedEarlyBy > 0
                     ? String(format: ", started %.2f s before the sentence ended (%d early calls)", metrics.startedEarlyBy, metrics.earlyModelCalls)
                     : ""
@@ -423,6 +445,54 @@ final class SessionController: ObservableObject {
     var recentTaps: [String] { log.recentTaps }
 
     func clearTaps() { log.clearTaps() }
+
+    private func addUsage(_ metrics: TaskMetrics) {
+        sessionPromptTokens += metrics.modelTimings.reduce(0) { $0 + $1.promptTokens }
+        sessionCompletionTokens += metrics.modelTimings.reduce(0) { $0 + $1.completionTokens }
+        let model = actionCatalog.model(sessionModelID)
+        if let input = Self.pricePerToken(model.inputPrice), let output = Self.pricePerToken(model.outputPrice) {
+            sessionEstimatedCost = Double(sessionPromptTokens) * input + Double(sessionCompletionTokens) * output
+        } else {
+            sessionEstimatedCost = nil
+        }
+    }
+
+    /// `CatalogModel.price` formats dollars per million tokens, such as "$0.14".
+    private static func pricePerToken(_ formatted: String) -> Double? {
+        guard formatted.hasPrefix("$") else { return nil }
+        return Double(formatted.dropFirst()).map { $0 / 1_000_000 }
+    }
+
+    var sessionUsageText: String {
+        let tokens = sessionPromptTokens + sessionCompletionTokens
+        guard tokens > 0 else { return "No model calls yet" }
+        let cost = sessionEstimatedCost.map { String(format: " ≈ $%.4f", $0) } ?? ""
+        return "\(tokens) tokens (\(sessionPromptTokens) in / \(sessionCompletionTokens) out)\(cost)"
+    }
+
+    /// The session log and recent taps, stamped in Europe/Paris time, written to a temporary file for sharing.
+    func exportLogFile() -> URL? {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "Europe/Paris")
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let stamp = formatter.string(from: Date())
+        let newline = "\n"
+        var text = "Stardive session log, exported \(stamp) (Europe/Paris)" + newline
+        text += "Model: \(modelName.isEmpty ? "-" : modelName)" + newline
+        text += "Usage: \(sessionUsageText)" + newline + newline
+        text += "Log (Europe/Paris time):" + newline + log.recentInParisTime.joined(separator: newline) + newline + newline
+        let taps = log.recentTaps.isEmpty ? "none" : log.recentTaps.joined(separator: newline)
+        text += "Recent taps (newest first):" + newline + taps + newline
+        let name = "stardive-log-" + stamp.replacingOccurrences(of: ":", with: "").replacingOccurrences(of: " ", with: "-") + ".txt"
+        let url = FileManager.default.temporaryDirectory.appending(path: name)
+        do {
+            try text.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
 
     /// A snapshot for the debug server and for tests.
     func status() -> [String: Any] {
