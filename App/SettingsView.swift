@@ -42,6 +42,7 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    NavigationLink("Mémoire vidéo · PI 1.4") { VideoBookView() }
                     Toggle("Mode vidéo · Pilote", isOn: $session.videoMode)
                     Toggle("Atténuer les autres apps pendant Talk", isOn: $session.duckMedia)
                     Text("Mode vidéo dès le prochain Talk. Commencez chaque demande par « Pilote », par exemple « Pilote, plein écran ». Stop reste disponible seul. Pour les commandes courtes avec Apple Speech, la pause est réduite.")

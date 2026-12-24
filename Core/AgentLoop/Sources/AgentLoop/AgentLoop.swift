@@ -464,6 +464,48 @@ public actor AgentLoop {
         guard let assignment, try owns(turn) else { throw CancellationError() }
         noteSentenceEnd(in: &turn)
         let early = !assignment.isSpoken
+        if config.videoMode, !early, turn.metrics.actions == 0, turn.metrics.modelCalls == 0 {
+            let app = observation.appBundleID.lowercased()
+            let key = LocalCommand.normalised(assignment.spoken)
+            if key.hasPrefix("quand je dis") {
+                do {
+                    try VideoStore.shared.update { try $0.teach(key, app: app) }
+                } catch {
+                    throw TaskFailure.phone("Règle refusée. Vérifiez la formulation, les doublons et l’app dans Mémoire vidéo.")
+                }
+                let done = ReplyEvents()
+                done.add(.action(.done(summary: "Proposition enregistrée. Activez-la dans Mémoire vidéo.")))
+                done.end(.success(()))
+                return try await carryOut(done, decidedFrom: observation, askedWhileHearing: nil, turn: &turn)
+            }
+            let book = try VideoStore.shared.update { _ in }
+            if let rule = book.match(key, app: app) {
+                var sent = false
+                defer { _ = try? VideoStore.shared.update { $0.record(rule.id, sent: sent) } }
+                var screen = observation
+                for (i, step) in rule.steps.enumerated() {
+                    if i > 0 { screen = try await settledLook() }
+                    try Task.checkCancellation()
+                    guard try owns(turn), screen.appBundleID.lowercased() == app,
+                          let button = VideoSpeech.button(step, on: screen),
+                          RiskGate.risk(of: .tap(element: button.index), in: screen) == nil else {
+                        throw TaskFailure.phone("Séquence interrompue. Vérifiez les commandes visibles du lecteur.")
+                    }
+                    let batch = ReplyEvents()
+                    batch.add(.action(.tap(element: button.index)))
+                    let last = i == rule.steps.count - 1
+                    if last { batch.add(.action(.done(summary: "Séquence transmise"))) }
+                    batch.end(.success(()))
+                    let result = try await carryOut(batch, decidedFrom: screen, askedWhileHearing: nil, turn: &turn)
+                    guard turn.metrics.actions == i + 1 else { throw TaskFailure.phone("Cible modifiée.") }
+                    if last, case .done = result { sent = true; return .done }
+                }
+                throw TaskFailure.phone("Séquence interrompue.")
+            }
+            if book.rules.contains(where: { $0.phrase == key }) {
+                throw TaskFailure.phone("Règle inactive ou autre application. Vérifiez Mémoire vidéo.")
+            }
+        }
         if config.videoMode, !early, turn.metrics.actions == 0, turn.metrics.modelCalls == 0,
            let button = VideoSpeech.button(assignment.spoken, on: observation) {
             let steps = ReplyEvents()
