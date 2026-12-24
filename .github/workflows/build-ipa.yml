@@ -11,16 +11,34 @@ permissions:
 
 jobs:
   build:
-    # Xcode 27 image (macOS 27, iOS 27 SDK). Stardive targets iOS 27, which macos-15 cannot build.
-    runs-on: xcode-27
+    # GitHub-hosted macOS 26 (Xcode 26.x, iOS 26.5 SDK). The xcode-27 label never got a hosted
+    # runner for this fork ("not acquired by Runner of type hosted"). An app built with the
+    # iOS 26 SDK runs natively on iOS/iPadOS 27.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
-      - name: Select Xcode 27.2 (same as the upstream beta 2 build)
+      - name: Select the newest installed Xcode
         run: |
-          sudo xcode-select -s /Applications/Xcode_27.2.app
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
           xcodebuild -version
-          xcodebuild -showsdks | grep iphoneos
+          xcodebuild -showsdks
+
+      - name: Match the deployment target to the runner SDK when needed
+        run: |
+          set -euo pipefail
+          SDK=$(xcodebuild -showsdks | awk '/-sdk iphoneos/ {sub(/iphoneos/, "", $NF); print $NF}' | sort -V | tail -n 1)
+          WANT=$(awk '/deploymentTarget:/ {f=1; next} f && /iOS:/ {gsub(/"/, "", $2); print $2; exit}' project.yml)
+          echo "Newest iOS SDK: $SDK ; project deployment target: $WANT"
+          if [ "$(printf '%s\n%s\n' "$SDK" "$WANT" | sort -V | head -n 1)" != "$WANT" ]; then
+            echo "SDK $SDK is older than deployment target $WANT: building with IPHONEOS_DEPLOYMENT_TARGET=$SDK"
+            sed -i '' "s/iOS: \"$WANT\"/iOS: \"$SDK\"/" project.yml
+            grep -n -A1 deploymentTarget project.yml
+          fi
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -59,7 +77,7 @@ jobs:
           BID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/Stardive.app/Info.plist)
           test "$BID" = "io.github.danielou1208.stardive"
           ls -l dist/Stardive.ipa
-          (cd dist && shasum -a 256 Stardive.ipa > SHA256SUMS)
+          (cd dist && shasum -a 256 Stardive.ipa > SHA256SUMS && cat SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
         with:
@@ -77,14 +95,16 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
           else
-            TAG="fr-es-speech"
+            TAG="v0.1.0-beta.2-pi-v1.1"
           fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/Stardive.ipa dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" dist/Stardive.ipa dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --prerelease \
-              --title "Stardive with Apple Speech language picker (FR / ES / EN / Auto)" \
-              --notes "Unsigned Stardive.ipa built from ${GITHUB_SHA}. Adds Settings, Apple Speech language (Français (France) by default, Español (España), English (US), Auto). Same bundle ID as upstream beta 2: io.github.danielou1208.stardive. Sign it with your own Apple account before installing. The iCTRLUITests-Runner is unchanged: use the upstream v0.1.0-beta.2 runner."
+              --title "Stardive PI v1.1: FR / ES / EN / Auto speech, multilingual safety" \
+              --notes "Unsigned Stardive.ipa built from ${GITHUB_SHA}. Adds Settings, Apple Speech language (Français (France) by default, Español (España), English (US), Auto), multilingual RiskGate and local commands (FR/ES), language for Soniox/OpenRouter and replies, prudent countdown options, log export, usage/cost counter, FR/ES Siri phrases and PILOES vocabulary for Apple Speech. Same bundle ID as upstream beta 2: io.github.danielou1208.stardive. Sign it with your own Apple account before installing. The iCTRLUITests-Runner is unchanged: use the upstream v0.1.0-beta.2 runner."
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size) \(.url)"'
+          echo "Direct download: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/Stardive.ipa"
+          cat dist/SHA256SUMS
