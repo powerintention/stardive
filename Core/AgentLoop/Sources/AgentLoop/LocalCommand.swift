@@ -143,3 +143,17 @@ public enum VideoSpeech {
         return hit
     }
 }
+
+/// nil refuses recognition before the request can start.
+public enum PISpeechPolicy {
+    public static func onDevice(strict: Bool, supported: Bool) -> Bool? {
+        if strict && !supported { return nil }
+        return supported
+    }
+
+    public static func hints(active: Set<String>, vocabulary: [String]) -> [String] {
+        let phrases = active.sorted().filter { !$0.isEmpty && $0.count <= 40 }
+        let base = ["Pilote", "plein écran", "ignorer la publicité"]
+        return Array((base + Array(phrases.prefix(24)) + vocabulary).prefix(100))
+    }
+}
