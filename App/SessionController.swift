@@ -58,6 +58,13 @@ final class SessionController: ObservableObject {
     @Published var duckMedia = UserDefaults.standard.bool(forKey: "piDuck") {
         didSet { UserDefaults.standard.set(duckMedia, forKey: "piDuck") }
     }
+    @Published var localOnly = UserDefaults.standard.bool(forKey: "piLocalOnly") {
+        didSet { UserDefaults.standard.set(localOnly, forKey: "piLocalOnly") }
+    }
+    @Published var voiceProcessing = UserDefaults.standard.bool(forKey: "piVoiceProcessing") {
+        didSet { UserDefaults.standard.set(voiceProcessing, forKey: "piVoiceProcessing") }
+    }
+    private var strictLocal = false
     private var filteringVideo = false
     @Published var endOfSpeechPause = SpeechPausePreset.saved() {
         didSet { endOfSpeechPause.save() }
@@ -130,8 +137,17 @@ final class SessionController: ObservableObject {
         label = "Starting"
         heard = ""
         let startup = Task {
-            let model = try makeModel()
-            if listening { try prepareSpeech() }
+            strictLocal = localOnly
+            let model: (any ActionModel)?
+            if strictLocal {
+                model = nil
+                recognizer = nil
+                speechName = "Apple Speech local"
+                log.add("Local shortcuts only")
+            } else {
+                model = try makeModel()
+                if listening { try prepareSpeech() }
+            }
             guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
             try Task.checkCancellation()
             await island.start(.init(phase: .thinking, label: "Starting", heard: ""))
@@ -142,14 +158,14 @@ final class SessionController: ObservableObject {
             var config = AgentLoopConfig()
             config.confirmationSeconds = skipActionCountdowns ? 0 : countdownSeconds
             config.confirmBeforeTypingAndEnter = confirmTypingAndEnter
-            filteringVideo = videoMode
+            filteringVideo = strictLocal || videoMode
             config.videoMode = filteringVideo
             if filteringVideo { config.startsWhileSpeaking = false }
             config.correctionWindow = endOfSpeechPause.correctionWindow
             ActionPrompt.responseLanguage = appleSpeechLanguage.responseLanguageName
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
             self.loop = loop
-            modelName = model.name
+            modelName = model?.name ?? "Raccourcis locaux"
             sessionModelID = actionChoice.primaryID
             if listening {
                 try await startListening(loop: loop)
@@ -335,6 +351,14 @@ final class SessionController: ObservableObject {
             try Task.checkCancellation()
             let appleSpeech = SpeechPipeline()
             appleSpeech.videoMode = filteringVideo
+            appleSpeech.requireLocal = strictLocal
+            appleSpeech.onLocalUnavailable = { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.loop === loop else { return }
+                    self.problem = "Reconnaissance locale indisponible. Vérifiez la langue Apple Speech."
+                    await self.stop()
+                }
+            }
             self.appleSpeech = appleSpeech
             appleSpeech.onPartial = { [weak self, weak appleSpeech] text in
                 Task { @MainActor in
