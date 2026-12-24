@@ -42,6 +42,10 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Mode vidéo · Pilote", isOn: $session.videoMode)
+                    Toggle("Atténuer les autres apps pendant Talk", isOn: $session.duckMedia)
+                    Text("Mode vidéo dès le prochain Talk. Commencez chaque demande par « Pilote », par exemple « Pilote, plein écran ». Stop reste disponible seul. Pour les commandes courtes avec Apple Speech, la pause est réduite.")
+                        .font(.footnote)
                     Picker(selection: $session.endOfSpeechPause) {
                         ForEach(SpeechPausePreset.allCases) { preset in
                             Text(preset.title).tag(preset)

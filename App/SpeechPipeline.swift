@@ -1,6 +1,7 @@
 import AVFoundation
 import SonioxSpeech
 import Speech
+import AgentLoop
 
 /// Turns microphone buffers into utterances using Apple Speech.
 ///
@@ -29,6 +30,7 @@ final class SpeechPipeline {
 
     /// Seconds without a transcript change that end an utterance: the saved end-of-speech pause
     /// (Settings → End-of-speech pause), read again at the start of each session.
+    var videoMode = false
     var endpointSilence: TimeInterval = SpeechPausePreset.saved().seconds
     /// Text kept from a recognition task that Apple ended on its own before the pause elapsed.
     private var carried = ""
@@ -89,7 +91,7 @@ final class SpeechPipeline {
         guard running, let recognizer else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        request.contextualStrings = Self.contextualStrings
+        request.contextualStrings = Self.contextualStrings + (videoMode ? ["Pilote", "plein écran", "ignorer la publicité"] : [])
         onDevice = recognizer.supportsOnDeviceRecognition
         request.requiresOnDeviceRecognition = onDevice
 
@@ -183,7 +185,7 @@ final class SpeechPipeline {
         endpoint?.cancel()
         let item = DispatchWorkItem { [weak self] in self?.finishUtterance() }
         endpoint = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + endpointSilence, execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (videoMode ? VideoSpeech.delay(current, normal: endpointSilence) : endpointSilence), execute: item)
     }
 
     private func finishUtterance(restartAfter delay: TimeInterval = 0) {

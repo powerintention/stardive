@@ -464,6 +464,18 @@ public actor AgentLoop {
         guard let assignment, try owns(turn) else { throw CancellationError() }
         noteSentenceEnd(in: &turn)
         let early = !assignment.isSpoken
+        if config.videoMode, !early, turn.metrics.actions == 0, turn.metrics.modelCalls == 0,
+           let button = VideoSpeech.button(assignment.spoken, on: observation) {
+            let steps = ReplyEvents()
+            steps.add(.action(.tap(element: button.index)))
+            steps.add(.action(.done(summary: "Commande vidéo transmise")))
+            steps.end(.success(()))
+            let result = try await carryOut(steps, decidedFrom: observation, askedWhileHearing: nil, turn: &turn)
+            guard case .done = result else {
+                throw TaskFailure.phone("Cible vidéo modifiée. Vérifiez le lecteur.")
+            }
+            return .done
+        }
         if PostComposer.requested(assignment.spoken, on: observation) {
             if early {
                 _ = try await speechAfter(assignment.spoken, for: turn)

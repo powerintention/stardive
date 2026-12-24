@@ -26,7 +26,8 @@ final class MicCapture {
         guard engine == nil else { return }
         let session = AVAudioSession.sharedInstance()
         // Mixing keeps other apps' audio playing while we listen.
-        try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker])
+        try session.setCategory(.playAndRecord, mode: .default, options: UserDefaults.standard.bool(forKey: "piDuck")
+            ? [.mixWithOthers, .defaultToSpeaker, .duckOthers] : [.mixWithOthers, .defaultToSpeaker])
         try session.setActive(true)
 
         do {

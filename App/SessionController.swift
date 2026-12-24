@@ -52,6 +52,13 @@ final class SessionController: ObservableObject {
         didSet { UserDefaults.standard.set(appleSpeechLanguage.rawValue, forKey: AppleSpeechLanguage.defaultsKey) }
     }
     /// How long a pause may last mid-sentence before the command is considered finished.
+    @Published var videoMode = UserDefaults.standard.bool(forKey: "piVideo") {
+        didSet { UserDefaults.standard.set(videoMode, forKey: "piVideo") }
+    }
+    @Published var duckMedia = UserDefaults.standard.bool(forKey: "piDuck") {
+        didSet { UserDefaults.standard.set(duckMedia, forKey: "piDuck") }
+    }
+    private var filteringVideo = false
     @Published var endOfSpeechPause = SpeechPausePreset.saved() {
         didSet { endOfSpeechPause.save() }
     }
@@ -135,6 +142,9 @@ final class SessionController: ObservableObject {
             var config = AgentLoopConfig()
             config.confirmationSeconds = skipActionCountdowns ? 0 : countdownSeconds
             config.confirmBeforeTypingAndEnter = confirmTypingAndEnter
+            filteringVideo = videoMode
+            config.videoMode = filteringVideo
+            if filteringVideo { config.startsWhileSpeaking = false }
             config.correctionWindow = endOfSpeechPause.correctionWindow
             ActionPrompt.responseLanguage = appleSpeechLanguage.responseLanguageName
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
@@ -324,6 +334,7 @@ final class SessionController: ObservableObject {
             try await SpeechPipeline.requestPermissions()
             try Task.checkCancellation()
             let appleSpeech = SpeechPipeline()
+            appleSpeech.videoMode = filteringVideo
             self.appleSpeech = appleSpeech
             appleSpeech.onPartial = { [weak self, weak appleSpeech] text in
                 Task { @MainActor in
@@ -379,8 +390,21 @@ final class SessionController: ObservableObject {
         switch event {
         case .partial(let text):
             if phase == .listening { show(.listening, "Listening", heard: text) }
+            if filteringVideo {
+                // Preserve immediate cancellation even before the wake phrase is complete.
+                await loop.cancelPendingConfirmation()
+                return
+            }
             await loop.handle(partial: text)
-        case .utterance(let text):
+        case .utterance(let raw):
+            let text: String
+            if filteringVideo {
+                guard let command = VideoSpeech.command(raw) else {
+                    if phase == .listening { show(.listening, "Pilote…", heard: "") }
+                    return
+                }
+                text = command
+            } else { text = raw }
             utterances.append(text)
             log.add("heard: \(text)")
             await loop.handle(utterance: text)

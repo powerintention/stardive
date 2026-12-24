@@ -47,3 +47,27 @@ extension LocalCommandTests {
         }
     }
 }
+
+final class VideoSpeechTests: XCTestCase {
+    func testFilter() {
+        for s in ["Pilote", "Pilote…", "Piloter la vidéo", "On dit pilote pause", "Abonnez-vous", "Quand", "PILOTE2"] {
+            XCTAssertNil(VideoSpeech.command(s))
+        }
+        XCTAssertEqual(VideoSpeech.command("Pilote, tape la lettre K"), "tape la lettre K")
+        XCTAssertEqual(VideoSpeech.command("Arrête"), "Arrête")
+        XCTAssertEqual(VideoSpeech.command("Pilot : plein écran"), "plein écran")
+    }
+    func testDelay() {
+        XCTAssertEqual(VideoSpeech.delay("Pilote mets en plein écran", normal: 2.5), 0.65)
+        XCTAssertEqual(VideoSpeech.delay("Pilote ouvre Safari et recherche", normal: 2.5), 2.5)
+        XCTAssertEqual(VideoSpeech.delay("Pilote pause puis envoie", normal: 2.5), 2.5)
+        XCTAssertEqual(VideoSpeech.delay("Stop", normal: 2.5), 0.32)
+    }
+    func testLabels() {
+        XCTAssertTrue(VideoSpeech.matches(.expand, label: "Plein écran (f)"))
+        XCTAssertFalse(VideoSpeech.matches(.expand, label: "Quitter le plein écran"))
+        XCTAssertFalse(VideoSpeech.matches(.skip, label: "Ignorer"))
+        XCTAssertFalse(VideoSpeech.matches(.skip, label: "Ignorer et payer"))
+        XCTAssertTrue(VideoSpeech.matches(.skip, label: "Skip ad"))
+    }
+}

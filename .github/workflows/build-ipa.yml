@@ -3,7 +3,7 @@ name: Build Stardive IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, pi/video-voice-13]
     tags: ["v*"]
 
 permissions:
@@ -97,6 +97,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish to a GitHub Release
+        if: github.ref != 'refs/heads/pi/video-voice-13'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
