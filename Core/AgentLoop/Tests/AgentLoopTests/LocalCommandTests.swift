@@ -124,3 +124,21 @@ extension VideoSpeechTests {
         XCTAssertNil(b.match("grand écran", app: VideoBook.apps[1]))
     }
 }
+
+final class PISpeechPolicyTests: XCTestCase {
+    func testNeverFallBackWhenStrict() {
+        XCTAssertNil(PISpeechPolicy.onDevice(strict: true, supported: false))
+        XCTAssertEqual(PISpeechPolicy.onDevice(strict: true, supported: true), true)
+        XCTAssertEqual(PISpeechPolicy.onDevice(strict: false, supported: false), false)
+        XCTAssertEqual(PISpeechPolicy.onDevice(strict: false, supported: true), true)
+    }
+
+    func testBoundedLocalHints() {
+        let terms = (0..<120).map { "mot " + String($0) }
+        let hints = PISpeechPolicy.hints(active: ["cinema", String(repeating: "a", count: 41)], vocabulary: terms)
+        XCTAssertEqual(hints.first, "Pilote")
+        XCTAssertEqual(hints.count, 100)
+        XCTAssertEqual(hints[3], "cinema")
+        XCTAssertEqual(hints[4], "mot 0")
+    }
+}
