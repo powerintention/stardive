@@ -466,7 +466,7 @@ public actor AgentLoop {
         let early = !assignment.isSpoken
         if config.videoMode, !early, turn.metrics.actions == 0, turn.metrics.modelCalls == 0 {
             let app = observation.appBundleID.lowercased()
-            let key = LocalCommand.normalised(assignment.spoken)
+            let key = LocalCommand.normalised(assignment.spoken, keepDis: true)
             if key.hasPrefix("quand je dis") {
                 do {
                     try VideoStore.shared.update { try $0.teach(key, app: app) }
@@ -502,7 +502,7 @@ public actor AgentLoop {
                 }
                 throw TaskFailure.phone("Séquence interrompue.")
             }
-            if book.rules.contains(where: { $0.phrase == key }) {
+            if book.rules.contains(where: { $0.phrase == LocalCommand.normalised(key) }) {
                 throw TaskFailure.phone("Règle inactive ou autre application. Vérifiez Mémoire vidéo.")
             }
         }

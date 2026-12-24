@@ -41,7 +41,7 @@ public struct VideoBook: Codable, Sendable, Equatable {
         let key = LocalCommand.normalised(phrase)
         guard rules.count < 100, Self.apps.contains(app), (3...64).contains(key.count),
               phrase.utf8.count <= 160, LocalCommand(utterance: key) == nil,
-              VideoSpeech.media(key) == nil, !key.hasPrefix("quand je dis"),
+              VideoSpeech.media(key) == nil, !LocalCommand.normalised(phrase, keepDis: true).hasPrefix("quand je dis"),
               !rules.contains(where: { $0.app == app && $0.phrase == key }),
               (1...3).contains(steps.count), Set(steps).count == steps.count,
               steps.allSatisfy(Self.choices.contains) else { throw Problem.invalid }
@@ -84,7 +84,7 @@ public struct VideoBook: Codable, Sendable, Equatable {
         events.removeAll { $0.rule == id }
     }
     mutating func teach(_ phrase: String, app: String) throws {
-        let parts = LocalCommand.normalised(phrase).components(separatedBy: " je veux ")
+        let parts = LocalCommand.normalised(phrase, keepDis: true).components(separatedBy: " je veux ")
         guard parts.count == 2, parts[0].hasPrefix("quand je dis ") else { throw Problem.invalid }
         let steps = try parts[1].components(separatedBy: " puis ").map { word -> String in
             switch VideoSpeech.media(word) {

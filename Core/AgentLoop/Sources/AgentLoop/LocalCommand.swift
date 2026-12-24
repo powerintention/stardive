@@ -48,14 +48,14 @@ enum LocalCommand: Equatable {
     ]
 
     /// Lower-case words joined by single spaces, without punctuation, filler or stutters.
-    static func normalised(_ utterance: String) -> String {
+    static func normalised(_ utterance: String, keepDis: Bool = false) -> String {
         var words: [String] = []
         let spoken = utterance.lowercased()
             .folding(options: .diacriticInsensitive, locale: nil)
             .replacingOccurrences(of: "'", with: "")
             .replacingOccurrences(of: "\u{2019}", with: "")
             .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
-        for word in spoken.map(String.init) where !filler.contains(word) && word != words.last {
+        for word in spoken.map(String.init) where (!filler.contains(word) || (keepDis && word == "dis")) && word != words.last {
             words.append(word)
         }
         return words.joined(separator: " ")
