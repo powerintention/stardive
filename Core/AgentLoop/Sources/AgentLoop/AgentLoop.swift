@@ -71,7 +71,7 @@ public actor AgentLoop {
     public nonisolated let metrics: AsyncStream<TaskMetrics>
 
     private let phone: any PhoneControl
-    private let model: any ActionModel
+    private let model: (any ActionModel)?
     private let config: AgentLoopConfig
     private let clock: any AgentClock
     private let statusOutput: AsyncStream<AgentStatus>.Continuation
@@ -110,7 +110,7 @@ public actor AgentLoop {
 
     public init(
         phone: any PhoneControl,
-        model: any ActionModel,
+        model: (any ActionModel)?,
         config: AgentLoopConfig = .init(),
         clock: any AgentClock = SystemClock()
     ) {
@@ -532,6 +532,10 @@ public actor AgentLoop {
                 throw TaskFailure.phone("Cible vidéo modifiée. Vérifiez le lecteur.")
             }
             return .done
+        }
+        // With no model, the native path ends here. No composer, request, fallback or token usage.
+        guard let model else {
+            throw TaskFailure.phone("Commande inconnue en mode local. Ajoutez-la dans Mémoire PI.")
         }
         if PostComposer.requested(assignment.spoken, on: observation) {
             if early {
