@@ -66,8 +66,9 @@ public enum VideoSpeech {
     private static let wakeWords = ["pilote", "pilot", "piloto", "pilotte", "pilotes"]
 
     public static func interruptsCountdown(_ raw: String) -> Bool {
-        let word = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased().trimmingCharacters(in: .punctuationCharacters)
+        // French typography often separates the final punctuation with a space (“Pilotes !”).
+        let boundaries = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)
+        let word = raw.trimmingCharacters(in: boundaries).lowercased()
         return wakeWords.contains(word) || command(raw) != nil
     }
 
