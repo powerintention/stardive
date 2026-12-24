@@ -42,11 +42,11 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.5 · build 9").font(.caption)
+                    Text("Stardive PI 1.5.1 · build 10").font(.caption)
                     NavigationLink("Mémoire PI 1.5") { VideoBookView() }
                     Toggle("Mode vidéo · Pilote", isOn: $session.videoMode)
                     Toggle("Atténuer les autres apps pendant Talk", isOn: $session.duckMedia)
-                    Text("Mode vidéo dès le prochain Talk. Commencez chaque demande par « Pilote », par exemple « Pilote, plein écran ». Piloto, Pilotte et Pilotes sont aussi reconnus. Stop reste disponible seul, même dans une vidéo. Pour les commandes courtes avec Apple Speech, la pause est réduite.")
+                    Text("Mode vidéo dès le prochain Talk. Commencez chaque demande par « Pilote », par exemple « Pilote, plein écran ». Piloto, Pilotte et Pilotes sont aussi reconnus. Stop reste disponible seul, même dans une vidéo. Apple Speech attend 0,65 s pour une commande reconnue, y compris les raccourcis actifs, sauf si une phrase active plus longue commence pareil. Si le bouton vidéo manque, touchez le lecteur pour le faire apparaître puis répétez.")
                         .font(.footnote)
                     Picker(selection: $session.endOfSpeechPause) {
                         ForEach(SpeechPausePreset.allCases) { preset in
