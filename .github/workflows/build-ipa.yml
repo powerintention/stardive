@@ -11,10 +11,10 @@ permissions:
 
 jobs:
   build:
-    # GitHub-hosted macOS 26 (Xcode 26.x, iOS 26.5 SDK). The xcode-27 label never got a hosted
-    # runner for this fork ("not acquired by Runner of type hosted"). An app built with the
-    # iOS 26 SDK runs natively on iOS/iPadOS 27.
-    runs-on: macos-26
+    # GitHub-hosted Intel macOS 26 (Xcode 26.x, iOS 26.5 SDK). The arm64 labels xcode-27 and
+    # macos-26 were never acquired by a hosted runner (macOS arm64 capacity constraints).
+    # An app built with the iOS 26 SDK runs natively on iOS/iPadOS 27.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
