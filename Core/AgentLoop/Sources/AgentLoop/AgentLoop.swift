@@ -71,7 +71,7 @@ public actor AgentLoop {
     public nonisolated let metrics: AsyncStream<TaskMetrics>
 
     private let phone: any PhoneControl
-    private let model: any ActionModel
+    private let model: (any ActionModel)?
     private let config: AgentLoopConfig
     private let clock: any AgentClock
     private let statusOutput: AsyncStream<AgentStatus>.Continuation
@@ -110,7 +110,7 @@ public actor AgentLoop {
 
     public init(
         phone: any PhoneControl,
-        model: any ActionModel,
+        model: (any ActionModel)?,
         config: AgentLoopConfig = .init(),
         clock: any AgentClock = SystemClock()
     ) {
@@ -464,6 +464,79 @@ public actor AgentLoop {
         guard let assignment, try owns(turn) else { throw CancellationError() }
         noteSentenceEnd(in: &turn)
         let early = !assignment.isSpoken
+        if config.videoMode, !early, turn.metrics.actions == 0, turn.metrics.modelCalls == 0 {
+            let app = observation.appBundleID.lowercased()
+            let key = LocalCommand.normalised(assignment.spoken, keepDis: true)
+            if key.hasPrefix("quand je dis") {
+                do {
+                    try VideoStore.shared.update { try $0.teach(key, app: app) }
+                } catch {
+                    throw TaskFailure.phone("Règle refusée. Vérifiez la formulation, les doublons et l’app dans Mémoire PI.")
+                }
+                let done = ReplyEvents()
+                done.add(.action(.done(summary: "Proposition enregistrée. Activez-la dans Mémoire PI.")))
+                done.end(.success(()))
+                return try await carryOut(done, decidedFrom: observation, askedWhileHearing: nil, turn: &turn)
+            }
+            let book = try VideoStore.shared.update { _ in }
+            if let rule = book.match(key, app: app) {
+                var sent = false
+                defer { _ = try? VideoStore.shared.update { $0.record(rule.id, sent: sent) } }
+                var screen = observation
+                for (i, step) in rule.steps.enumerated() {
+                    if i > 0 { screen = try await settledLook() }
+                    try Task.checkCancellation()
+                    guard try owns(turn), screen.appBundleID.lowercased() == app, !screen.keyboardVisible,
+                          VideoBook.allowed(rule.steps, app: app) else {
+                        throw TaskFailure.phone("Application ou clavier modifié. Raccourci interrompu.")
+                    }
+                    let action: Action
+                    switch step {
+                    case "descendre": action = .swipe(.up)
+                    case "remonter": action = .swipe(.down)
+                    default:
+                        guard let button = VideoSpeech.button(step, on: screen) else {
+                            throw TaskFailure.phone("Vérifiez les commandes visibles du lecteur.")
+                        }
+                        action = .tap(element: button.index)
+                    }
+                    guard RiskGate.risk(of: action, in: screen) == nil else {
+                        throw TaskFailure.phone("Action indisponible pour un raccourci.")
+                    }
+                    let batch = ReplyEvents()
+                    batch.add(.action(action))
+                    let last = i == rule.steps.count - 1
+                    if last { batch.add(.action(.done(summary: "Séquence transmise"))) }
+                    batch.end(.success(()))
+                    let result = try await carryOut(batch, decidedFrom: screen, askedWhileHearing: nil, turn: &turn)
+                    guard turn.metrics.actions == i + 1 else { throw TaskFailure.phone("Cible modifiée.") }
+                    if last, case .done = result { sent = true; return .done }
+                }
+                throw TaskFailure.phone("Séquence interrompue.")
+            }
+            if book.rules.contains(where: { $0.phrase == LocalCommand.normalised(key) }) {
+                throw TaskFailure.phone("Règle inactive ou autre application. Vérifiez Mémoire PI.")
+            }
+        }
+        if config.videoMode, !early, turn.metrics.actions == 0, turn.metrics.modelCalls == 0,
+           VideoSpeech.playback(assignment.spoken) != nil {
+            guard let button = VideoSpeech.button(assignment.spoken, on: observation) else {
+                throw TaskFailure.phone("Aucun bouton vidéo unique. Affichez les commandes du lecteur et réessayez.")
+            }
+            let steps = ReplyEvents()
+            steps.add(.action(.tap(element: button.index)))
+            steps.add(.action(.done(summary: "Commande vidéo transmise")))
+            steps.end(.success(()))
+            let result = try await carryOut(steps, decidedFrom: observation, askedWhileHearing: nil, turn: &turn)
+            guard case .done = result else {
+                throw TaskFailure.phone("Cible vidéo modifiée. Vérifiez le lecteur.")
+            }
+            return .done
+        }
+        // With no model, the native path ends here. No composer, request, fallback or token usage.
+        guard let model else {
+            throw TaskFailure.phone("Commande inconnue en mode local. Ajoutez-la dans Mémoire PI.")
+        }
         if PostComposer.requested(assignment.spoken, on: observation) {
             if early {
                 _ = try await speechAfter(assignment.spoken, for: turn)

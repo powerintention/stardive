@@ -52,6 +52,20 @@ final class SessionController: ObservableObject {
         didSet { UserDefaults.standard.set(appleSpeechLanguage.rawValue, forKey: AppleSpeechLanguage.defaultsKey) }
     }
     /// How long a pause may last mid-sentence before the command is considered finished.
+    @Published var videoMode = UserDefaults.standard.bool(forKey: "piVideo") {
+        didSet { UserDefaults.standard.set(videoMode, forKey: "piVideo") }
+    }
+    @Published var duckMedia = UserDefaults.standard.bool(forKey: "piDuck") {
+        didSet { UserDefaults.standard.set(duckMedia, forKey: "piDuck") }
+    }
+    @Published var localOnly = UserDefaults.standard.bool(forKey: "piLocalOnly") {
+        didSet { UserDefaults.standard.set(localOnly, forKey: "piLocalOnly") }
+    }
+    @Published var voiceProcessing = UserDefaults.standard.bool(forKey: "piVoiceProcessing") {
+        didSet { UserDefaults.standard.set(voiceProcessing, forKey: "piVoiceProcessing") }
+    }
+    private var strictLocal = false
+    private var filteringVideo = false
     @Published var endOfSpeechPause = SpeechPausePreset.saved() {
         didSet { endOfSpeechPause.save() }
     }
@@ -123,7 +137,14 @@ final class SessionController: ObservableObject {
         label = "Starting"
         heard = ""
         let startup = Task {
-            let model = try makeModel()
+            strictLocal = localOnly
+            let model: (any ActionModel)?
+            if strictLocal {
+                model = nil
+                log.add("Local shortcuts only")
+            } else {
+                model = try makeModel()
+            }
             if listening { try prepareSpeech() }
             guard await AVAudioApplication.requestRecordPermission() else { throw Failure.microphoneDenied }
             try Task.checkCancellation()
@@ -135,11 +156,14 @@ final class SessionController: ObservableObject {
             var config = AgentLoopConfig()
             config.confirmationSeconds = skipActionCountdowns ? 0 : countdownSeconds
             config.confirmBeforeTypingAndEnter = confirmTypingAndEnter
+            filteringVideo = strictLocal || videoMode
+            config.videoMode = filteringVideo
+            if filteringVideo { config.startsWhileSpeaking = false }
             config.correctionWindow = endOfSpeechPause.correctionWindow
             ActionPrompt.responseLanguage = appleSpeechLanguage.responseLanguageName
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
             self.loop = loop
-            modelName = model.name
+            modelName = model?.name ?? "Raccourcis locaux"
             sessionModelID = actionChoice.primaryID
             if listening {
                 try await startListening(loop: loop)
@@ -298,6 +322,12 @@ final class SessionController: ObservableObject {
     }
 
     private func prepareSpeech() throws {
+        // Also invoked after audio route changes. Never restore a remote recognizer here.
+        if strictLocal {
+            recognizer = nil
+            speechName = "Apple Speech local"
+            return
+        }
         switch voiceChoice {
         case .automatic, .soniox:
             if let key = SecretStore.get(.soniox) {
@@ -324,6 +354,15 @@ final class SessionController: ObservableObject {
             try await SpeechPipeline.requestPermissions()
             try Task.checkCancellation()
             let appleSpeech = SpeechPipeline()
+            appleSpeech.videoMode = filteringVideo
+            appleSpeech.requireLocal = strictLocal
+            appleSpeech.onLocalUnavailable = { [weak self] in
+                Task { @MainActor in
+                    guard let self, self.loop === loop else { return }
+                    self.problem = "Reconnaissance locale indisponible. Vérifiez la langue Apple Speech."
+                    await self.stop()
+                }
+            }
             self.appleSpeech = appleSpeech
             appleSpeech.onPartial = { [weak self, weak appleSpeech] text in
                 Task { @MainActor in
@@ -379,8 +418,22 @@ final class SessionController: ObservableObject {
         switch event {
         case .partial(let text):
             if phase == .listening { show(.listening, "Listening", heard: text) }
+            if filteringVideo {
+                if VideoSpeech.interruptsCountdown(text) {
+                    await loop.cancelPendingConfirmation()
+                }
+                return
+            }
             await loop.handle(partial: text)
-        case .utterance(let text):
+        case .utterance(let raw):
+            let text: String
+            if filteringVideo {
+                guard let command = VideoSpeech.command(raw) else {
+                    if phase == .listening { show(.listening, "Pilote…", heard: "") }
+                    return
+                }
+                text = command
+            } else { text = raw }
             utterances.append(text)
             log.add("heard: \(text)")
             await loop.handle(utterance: text)

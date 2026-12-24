@@ -1,6 +1,7 @@
 import AVFoundation
 import SonioxSpeech
 import Speech
+import AgentLoop
 
 /// Turns microphone buffers into utterances using Apple Speech.
 ///
@@ -8,12 +9,13 @@ import Speech
 /// an utterance ends when the transcript has not changed for `endpointSilence` seconds.
 final class SpeechPipeline {
     enum Failure: Error, CustomStringConvertible {
-        case microphoneDenied, speechDenied, recognizerUnavailable
+        case microphoneDenied, speechDenied, recognizerUnavailable, localUnavailable
 
         var description: String {
             switch self {
             case .microphoneDenied: "Microphone access was denied."
             case .speechDenied: "Speech recognition access was denied."
+            case .localUnavailable: "Apple Speech local indisponible pour cette langue. Session arrêtée."
             case .recognizerUnavailable: "Speech recognition is not available for this language."
             }
         }
@@ -29,6 +31,11 @@ final class SpeechPipeline {
 
     /// Seconds without a transcript change that end an utterance: the saved end-of-speech pause
     /// (Settings → End-of-speech pause), read again at the start of each session.
+    var requireLocal = false
+    var onLocalUnavailable: (() -> Void)?
+    var videoMode = false
+    // Timing hint only. The loop checks the live rule, app and screen again before acting.
+    private var activePhrases = Set<String>()
     var endpointSilence: TimeInterval = SpeechPausePreset.saved().seconds
     /// Text kept from a recognition task that Apple ended on its own before the pause elapsed.
     private var carried = ""
@@ -61,8 +68,15 @@ final class SpeechPipeline {
         recognizer = AppleSpeechLanguage.makeRecognizer()
         guard let recognizer, recognizer.isAvailable else { throw Failure.recognizerUnavailable }
 
+        guard !requireLocal || recognizer.supportsOnDeviceRecognition else {
+            throw Failure.localUnavailable
+        }
         running = true
         endpointSilence = SpeechPausePreset.saved().seconds
+        activePhrases.removeAll()
+        if videoMode, let book = try? VideoStore.shared.update({ _ in }) {
+            activePhrases = Set(book.rules.filter { $0.enabled }.map { $0.phrase })
+        }
         carried = ""
         beginRecognition()
     }
@@ -89,9 +103,16 @@ final class SpeechPipeline {
         guard running, let recognizer else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        request.contextualStrings = Self.contextualStrings
-        onDevice = recognizer.supportsOnDeviceRecognition
-        request.requiresOnDeviceRecognition = onDevice
+        request.contextualStrings = Self.contextualStrings + (videoMode ? ["Pilote", "plein écran", "ignorer la publicité"] : [])
+        guard let local = PISpeechPolicy.onDevice(strict: requireLocal, supported: recognizer.supportsOnDeviceRecognition) else {
+            onLocalUnavailable?()
+            return
+        }
+        onDevice = local
+        request.requiresOnDeviceRecognition = local
+        if requireLocal {
+            request.contextualStrings = PISpeechPolicy.hints(active: activePhrases, vocabulary: Self.contextualStrings)
+        }
 
         lock.lock()
         self.request = request
@@ -183,7 +204,7 @@ final class SpeechPipeline {
         endpoint?.cancel()
         let item = DispatchWorkItem { [weak self] in self?.finishUtterance() }
         endpoint = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + endpointSilence, execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (videoMode ? VideoSpeech.delay(current, normal: endpointSilence, active: activePhrases) : endpointSilence), execute: item)
     }
 
     private func finishUtterance(restartAfter delay: TimeInterval = 0) {

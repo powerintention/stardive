@@ -26,12 +26,22 @@ final class MicCapture {
         guard engine == nil else { return }
         let session = AVAudioSession.sharedInstance()
         // Mixing keeps other apps' audio playing while we listen.
-        try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker])
+        try session.setCategory(.playAndRecord, mode: .default, options: UserDefaults.standard.bool(forKey: "piDuck")
+            ? [.mixWithOthers, .defaultToSpeaker, .duckOthers] : [.mixWithOthers, .defaultToSpeaker])
         try session.setActive(true)
 
         do {
             let engine = AVAudioEngine()
             let input = engine.inputNode
+            // Configure before reading the hardware format. A fresh engine is used on route changes.
+            if UserDefaults.standard.bool(forKey: "piVoiceProcessing") {
+                do { try input.setVoiceProcessingEnabled(true) }
+                catch {
+                    throw NSError(domain: "Stardive.Audio", code: 1, userInfo: [
+                        NSLocalizedDescriptionKey: "Traitement vocal indisponible. Désactivez le filtre expérimental puis relancez Talk."
+                    ])
+                }
+            }
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0,
                   format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else {
