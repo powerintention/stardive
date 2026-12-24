@@ -26,7 +26,8 @@ final class SpeechPipeline {
     /// Seconds without a transcript change that end an utterance.
     var endpointSilence: TimeInterval = 0.7
 
-    private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
+    /// Built from the saved Apple Speech language (Settings → Models) at the start of each session.
+    private var recognizer: SFSpeechRecognizer?
     private let lock = NSLock()
     private var request: SFSpeechAudioBufferRecognitionRequest?
 
@@ -49,6 +50,8 @@ final class SpeechPipeline {
 
     func start() throws {
         guard !running else { return }
+        // Read the language again each session, so a change in Settings applies without a restart.
+        recognizer = AppleSpeechLanguage.makeRecognizer()
         guard let recognizer, recognizer.isAvailable else { throw Failure.recognizerUnavailable }
 
         running = true

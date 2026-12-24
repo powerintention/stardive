@@ -18,10 +18,26 @@ struct SettingsView: View {
                     Label("Keys are stored in this iPhone’s Keychain.", systemImage: "lock.fill")
                 }
 
-                Section("Models") {
+                Section {
                     ModelPickers()
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
+                } header: {
+                    Text("Models")
+                }
+
+                Section {
+                    Picker(selection: $session.appleSpeechLanguage) {
+                        ForEach(AppleSpeechLanguage.allCases) { language in
+                            Text(language.title).tag(language)
+                        }
+                    } label: {
+                        Label("Apple Speech language", systemImage: "globe")
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("apple-speech-language")
+                } footer: {
+                    Text("The language Apple Speech listens for. It applies from the next Talk session.")
                 }
 
                 Section {

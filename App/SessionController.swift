@@ -38,6 +38,9 @@ final class SessionController: ObservableObject {
     @Published var skipActionCountdowns = UserDefaults.standard.bool(forKey: "skipActionCountdowns") {
         didSet { UserDefaults.standard.set(skipActionCountdowns, forKey: "skipActionCountdowns") }
     }
+    @Published var appleSpeechLanguage = AppleSpeechLanguage.saved {
+        didSet { UserDefaults.standard.set(appleSpeechLanguage.rawValue, forKey: AppleSpeechLanguage.defaultsKey) }
+    }
     @Published private(set) var isStarting = false
     @Published private(set) var isStopping = false
     @Published private(set) var isRunning = false
