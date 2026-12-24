@@ -42,8 +42,8 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.4 · build 8").font(.caption)
-                    NavigationLink("Mémoire vidéo · PI 1.4") { VideoBookView() }
+                    Text("Stardive PI 1.5 · build 9").font(.caption)
+                    NavigationLink("Mémoire PI 1.5") { VideoBookView() }
                     Toggle("Mode vidéo · Pilote", isOn: $session.videoMode)
                     Toggle("Atténuer les autres apps pendant Talk", isOn: $session.duckMedia)
                     Text("Mode vidéo dès le prochain Talk. Commencez chaque demande par « Pilote », par exemple « Pilote, plein écran ». Piloto, Pilotte et Pilotes sont aussi reconnus. Stop reste disponible seul, même dans une vidéo. Pour les commandes courtes avec Apple Speech, la pause est réduite.")

@@ -471,10 +471,10 @@ public actor AgentLoop {
                 do {
                     try VideoStore.shared.update { try $0.teach(key, app: app) }
                 } catch {
-                    throw TaskFailure.phone("Règle refusée. Vérifiez la formulation, les doublons et l’app dans Mémoire vidéo.")
+                    throw TaskFailure.phone("Règle refusée. Vérifiez la formulation, les doublons et l’app dans Mémoire PI.")
                 }
                 let done = ReplyEvents()
-                done.add(.action(.done(summary: "Proposition enregistrée. Activez-la dans Mémoire vidéo.")))
+                done.add(.action(.done(summary: "Proposition enregistrée. Activez-la dans Mémoire PI.")))
                 done.end(.success(()))
                 return try await carryOut(done, decidedFrom: observation, askedWhileHearing: nil, turn: &turn)
             }
@@ -486,13 +486,25 @@ public actor AgentLoop {
                 for (i, step) in rule.steps.enumerated() {
                     if i > 0 { screen = try await settledLook() }
                     try Task.checkCancellation()
-                    guard try owns(turn), screen.appBundleID.lowercased() == app,
-                          let button = VideoSpeech.button(step, on: screen),
-                          RiskGate.risk(of: .tap(element: button.index), in: screen) == nil else {
-                        throw TaskFailure.phone("Séquence interrompue. Vérifiez les commandes visibles du lecteur.")
+                    guard try owns(turn), screen.appBundleID.lowercased() == app, !screen.keyboardVisible,
+                          VideoBook.allowed(rule.steps, app: app) else {
+                        throw TaskFailure.phone("Application ou clavier modifié. Raccourci interrompu.")
+                    }
+                    let action: Action
+                    switch step {
+                    case "descendre": action = .swipe(.up)
+                    case "remonter": action = .swipe(.down)
+                    default:
+                        guard let button = VideoSpeech.button(step, on: screen) else {
+                            throw TaskFailure.phone("Vérifiez les commandes visibles du lecteur.")
+                        }
+                        action = .tap(element: button.index)
+                    }
+                    guard RiskGate.risk(of: action, in: screen) == nil else {
+                        throw TaskFailure.phone("Action indisponible pour un raccourci.")
                     }
                     let batch = ReplyEvents()
-                    batch.add(.action(.tap(element: button.index)))
+                    batch.add(.action(action))
                     let last = i == rule.steps.count - 1
                     if last { batch.add(.action(.done(summary: "Séquence transmise"))) }
                     batch.end(.success(()))
@@ -503,7 +515,7 @@ public actor AgentLoop {
                 throw TaskFailure.phone("Séquence interrompue.")
             }
             if book.rules.contains(where: { $0.phrase == LocalCommand.normalised(key) }) {
-                throw TaskFailure.phone("Règle inactive ou autre application. Vérifiez Mémoire vidéo.")
+                throw TaskFailure.phone("Règle inactive ou autre application. Vérifiez Mémoire PI.")
             }
         }
         if config.videoMode, !early, turn.metrics.actions == 0, turn.metrics.modelCalls == 0,

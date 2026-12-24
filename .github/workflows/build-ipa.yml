@@ -3,7 +3,7 @@ name: Build Stardive IPA
 on:
   workflow_dispatch:
   push:
-    branches: [main, pi/video-memory-14]
+    branches: [main, pi/memory-15]
     tags: ["v*"]
 
 permissions:
@@ -14,11 +14,13 @@ jobs:
     # GitHub-hosted Intel macOS 26 (Xcode 26.x, iOS 26.5 SDK). The arm64 labels xcode-27 and
     # macos-26 were never acquired by a hosted runner (macOS arm64 capacity constraints).
     # An app built with the iOS 26 SDK runs natively on iOS/iPadOS 27.
+    timeout-minutes: 25
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v4
 
       - name: Select the newest installed Xcode
+        timeout-minutes: 4
         run: |
           set -euo pipefail
           ls -d /Applications/Xcode*.app
@@ -97,7 +99,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish to a GitHub Release
-        if: github.ref != 'refs/heads/pi/video-memory-14'
+        if: github.ref != 'refs/heads/pi/memory-15'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

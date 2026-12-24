@@ -17,6 +17,32 @@ final class VideoBookTests: XCTestCase {
         let after = try VideoStore(defaults: defaults).update { _ in }
         XCTAssertEqual(after.match("agrandis", app: safari)?.id, id)
     }
+    func testNavigationAndDataset() throws {
+        var b = VideoBook()
+        let app = VideoBook.apps[2]
+        try b.teach("Quand je dis suite je veux descendre", app: app)
+        XCTAssertThrowsError(try b.add("cinéma", app: app, steps: ["pause"]))
+        XCTAssertThrowsError(try b.add("payer", app: safari, steps: ["envoyer"]))
+        XCTAssertThrowsError(try b.add("double", app: safari, steps: ["pause","remonter"]))
+        b.rules[0].enabled = true
+        XCTAssertNil(b.match("suite", app: safari))
+        XCTAssertTrue(try b.dataset().isEmpty)
+        for _ in 0..<2 {
+            b.record(b.rules[0].id, sent: true)
+            b.rate(b.events[0].id, success: true)
+        }
+        let data = try b.dataset()
+        XCTAssertEqual(String(decoding: data, as: UTF8.self).split(separator: "\n").count, 1)
+        let pair = try JSONDecoder().decode([String:[[String:String]]].self, from: data)
+        XCTAssertEqual(pair["messages"]?.last?["content"], #"{"steps":["descendre"]}"#)
+        var other = VideoBook()
+        try other.merge(JSONEncoder().encode(b))
+        XCTAssertTrue(try other.dataset().isEmpty)
+        b.record(b.rules[0].id, sent: true)
+        b.rate(b.events[0].id, success: false)
+        b.rules[0].enabled = true
+        XCTAssertTrue(try b.dataset().isEmpty)
+    }
     func testLesson() throws {
         var b = VideoBook()
         try b.teach("Quand je dis cinéma, je veux pause puis plein écran", app: safari)

@@ -21,7 +21,36 @@ public struct VideoBook: Codable, Sendable, Equatable {
         public var date = Date()
         public var result: String
     }
-    public static let apps = ["com.apple.mobilesafari", "com.google.ios.youtube"]
+    public static let apps = ["com.apple.mobilesafari", "com.google.ios.youtube", "com.apple.mobilenotes", "com.apple.documentsapp", "notion.id"]
+    public static let names = ["Safari", "YouTube", "Notes", "Fichiers", "Notion"]
+    public static func title(_ app: String) -> String { apps.firstIndex(of: app).map { names[$0] } ?? app }
+    public static let navigation = ["descendre", "remonter"]
+    public static func options(_ app: String) -> [String] {
+        guard apps.contains(app) else { return [] }
+        return apps.prefix(2).contains(app) ? choices + navigation : navigation
+    }
+    static func allowed(_ steps: [String], app: String) -> Bool {
+        guard (1...3).contains(steps.count), Set(steps).count == steps.count,
+              steps.allSatisfy(options(app).contains) else { return false }
+        return steps.count == 1 || steps.allSatisfy(choices.contains)
+    }
+
+    /// One supervised pair per active, locally rated rule. Never export the event log here.
+    public func dataset() throws -> Data {
+        struct Message: Encodable { let role, content: String }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var result = Data()
+        for rule in rules where rule.enabled && rule.wins > 0 && rule.losses == 0 && Self.allowed(rule.steps, app: rule.app) {
+            let input = try encoder.encode(["app":rule.app, "phrase":rule.phrase])
+            let target = try encoder.encode(["steps":rule.steps])
+            let messages = [Message(role:"user", content:String(decoding:input, as: UTF8.self)),
+                            Message(role:"assistant", content:String(decoding:target, as: UTF8.self))]
+            result.append(try encoder.encode(["messages":messages]))
+            result.append(10)
+        }
+        return result
+    }
     public static let choices = ["plein écran", "pause", "passe la pub"]
     public let schema: String
     public var rules: [Rule] = []
@@ -30,7 +59,7 @@ public struct VideoBook: Codable, Sendable, Equatable {
     public enum Problem: Error { case invalid }
     public static func seeds() -> Self {
         var b = Self()
-        for app in apps {
+        for app in apps.prefix(2) {
             for phrase in ["agrandis", "mets en grand", "je veux voir en grand", "agrandis-moi ça"] {
                 try? b.add(phrase, app: app, steps: [choices[0]])
             }
@@ -43,8 +72,7 @@ public struct VideoBook: Codable, Sendable, Equatable {
               phrase.utf8.count <= 160, LocalCommand(utterance: key) == nil,
               VideoSpeech.media(key) == nil, !LocalCommand.normalised(phrase, keepDis: true).hasPrefix("quand je dis"),
               !rules.contains(where: { $0.app == app && $0.phrase == key }),
-              (1...3).contains(steps.count), Set(steps).count == steps.count,
-              steps.allSatisfy(Self.choices.contains) else { throw Problem.invalid }
+              Self.allowed(steps, app: app) else { throw Problem.invalid }
         rules.append(Rule(phrase: key, app: app, steps: steps))
     }
     public mutating func merge(_ data: Data) throws {
@@ -87,6 +115,8 @@ public struct VideoBook: Codable, Sendable, Equatable {
         let parts = LocalCommand.normalised(phrase, keepDis: true).components(separatedBy: " je veux ")
         guard parts.count == 2, parts[0].hasPrefix("quand je dis ") else { throw Problem.invalid }
         let steps = try parts[1].components(separatedBy: " puis ").map { word -> String in
+            if ["descends", "descendre", "defile vers le bas"].contains(word) { return Self.navigation[0] }
+            if ["remonte", "remonter", "defile vers le haut"].contains(word) { return Self.navigation[1] }
             switch VideoSpeech.media(word) {
             case .expand: return Self.choices[0]
             case .pause: return Self.choices[1]
