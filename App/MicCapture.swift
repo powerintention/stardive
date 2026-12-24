@@ -39,7 +39,8 @@ final class MicCapture {
             }
             let tap = Tap(output: output, sampleRate: format.sampleRate)
             let size: AVAudioFrameCount = if case .native = output { 1024 } else { 2048 }
-            try input.installAudioTap(onBus: 0, bufferSize: size, format: format) { [weak self] buffer, _ in
+            // installTap is deprecated in the iOS 27 SDK but available; installAudioTap needs that SDK.
+            input.installTap(onBus: 0, bufferSize: size, format: format) { [weak self] buffer, _ in
                 guard let self, let level = tap.receive(buffer) else { return }
                 self.lock.withLock {
                     self.buffers += 1
@@ -64,6 +65,20 @@ final class MicCapture {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
+    /// Copy so the consumer keeps the audio after the tap reuses its buffer.
+    static func copy(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
+        guard let out = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: max(buffer.frameLength, 1)) else { return buffer }
+        out.frameLength = buffer.frameLength
+        let frames = Int(buffer.frameLength)
+        let channels = Int(buffer.format.channelCount)
+        if let src = buffer.floatChannelData, let dst = out.floatChannelData {
+            for c in 0..<(buffer.format.isInterleaved ? 1 : channels) {
+                dst[c].update(from: src[c], count: buffer.format.isInterleaved ? frames * channels : frames)
+            }
+        }
+        return out
+    }
+
     private enum MicError: LocalizedError {
         case noInput
         var errorDescription: String? { "No usable microphone input is available." }
@@ -81,15 +96,17 @@ final class MicCapture {
             }
         }
 
-        func receive(_ buffer: AVReadOnlyAudioPCMBuffer) -> Float? {
-            guard buffer.frameLength > 0, case .float(let channel) = buffer.channelData(0) else { return nil }
-            return channel.withUnsafeBufferPointer { samples in
+        func receive(_ buffer: AVAudioPCMBuffer) -> Float? {
+            guard buffer.frameLength > 0, buffer.format.commonFormat == .pcmFormatFloat32,
+                  let channels = buffer.floatChannelData else { return nil }
+            let channel = channels[0]
+            return UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)).withMemoryRebound(to: Float.self) { samples in
                 var sum: Float = 0
                 for sample in samples { sum += sample * sample }
                 switch output {
                 case .pcm16(let send):
                     if let data = converter?.convert(samples) { send(data) }
-                case .native(let send): send(AVAudioPCMBuffer(copying: buffer))
+                case .native(let send): send(MicCapture.copy(buffer))
                 case .meterOnly: break
                 }
                 return min(1, (sum / Float(samples.count)).squareRoot() * 8)
