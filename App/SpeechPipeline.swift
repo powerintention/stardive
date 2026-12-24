@@ -9,12 +9,13 @@ import AgentLoop
 /// an utterance ends when the transcript has not changed for `endpointSilence` seconds.
 final class SpeechPipeline {
     enum Failure: Error, CustomStringConvertible {
-        case microphoneDenied, speechDenied, recognizerUnavailable
+        case microphoneDenied, speechDenied, recognizerUnavailable, localUnavailable
 
         var description: String {
             switch self {
             case .microphoneDenied: "Microphone access was denied."
             case .speechDenied: "Speech recognition access was denied."
+            case .localUnavailable: "Apple Speech local indisponible pour cette langue. Session arrêtée."
             case .recognizerUnavailable: "Speech recognition is not available for this language."
             }
         }
@@ -30,6 +31,8 @@ final class SpeechPipeline {
 
     /// Seconds without a transcript change that end an utterance: the saved end-of-speech pause
     /// (Settings → End-of-speech pause), read again at the start of each session.
+    var requireLocal = false
+    var onLocalUnavailable: (() -> Void)?
     var videoMode = false
     // Timing hint only. The loop checks the live rule, app and screen again before acting.
     private var activePhrases = Set<String>()
@@ -65,6 +68,9 @@ final class SpeechPipeline {
         recognizer = AppleSpeechLanguage.makeRecognizer()
         guard let recognizer, recognizer.isAvailable else { throw Failure.recognizerUnavailable }
 
+        guard !requireLocal || recognizer.supportsOnDeviceRecognition else {
+            throw Failure.localUnavailable
+        }
         running = true
         endpointSilence = SpeechPausePreset.saved().seconds
         activePhrases.removeAll()
@@ -98,8 +104,15 @@ final class SpeechPipeline {
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         request.contextualStrings = Self.contextualStrings + (videoMode ? ["Pilote", "plein écran", "ignorer la publicité"] : [])
-        onDevice = recognizer.supportsOnDeviceRecognition
-        request.requiresOnDeviceRecognition = onDevice
+        guard let local = PISpeechPolicy.onDevice(strict: requireLocal, supported: recognizer.supportsOnDeviceRecognition) else {
+            onLocalUnavailable?()
+            return
+        }
+        onDevice = local
+        request.requiresOnDeviceRecognition = local
+        if requireLocal {
+            request.contextualStrings = PISpeechPolicy.hints(active: activePhrases, vocabulary: Self.contextualStrings)
+        }
 
         lock.lock()
         self.request = request
