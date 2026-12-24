@@ -93,7 +93,7 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
             })
         } else {
             workers.append(Task { [weak self, audio] in
-                var recording = self.endOfSpeechPause.map { CommandAudio(endAfterSilence: $0) } ?? CommandAudio()
+                var recording = CommandAudio(endAfterSilence: self?.endOfSpeechPause ?? 0.5)
                 do {
                     for await data in audio {
                         try Task.checkCancellation()
