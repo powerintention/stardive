@@ -519,7 +519,10 @@ public actor AgentLoop {
             }
         }
         if config.videoMode, !early, turn.metrics.actions == 0, turn.metrics.modelCalls == 0,
-           let button = VideoSpeech.button(assignment.spoken, on: observation) {
+           VideoSpeech.playback(assignment.spoken) != nil {
+            guard let button = VideoSpeech.button(assignment.spoken, on: observation) else {
+                throw TaskFailure.phone("Aucun bouton vidéo unique. Affichez les commandes du lecteur et réessayez.")
+            }
             let steps = ReplyEvents()
             steps.add(.action(.tap(element: button.index)))
             steps.add(.action(.done(summary: "Commande vidéo transmise")))
