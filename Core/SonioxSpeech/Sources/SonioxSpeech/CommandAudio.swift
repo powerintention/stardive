@@ -9,6 +9,12 @@ struct CommandAudio {
     private var voicedFrames = 0
     private var quietFrames = 0
     private var noiseFloor = 60.0
+    /// Quiet 20 ms frames that end a command: 25 (0.5 s) unless the end-of-speech pause says otherwise.
+    private let endAfterQuietFrames: Int
+
+    init(endAfterSilence seconds: TimeInterval = 0.5) {
+        endAfterQuietFrames = max(1, Int((seconds / 0.02).rounded()))
+    }
 
     mutating func append(_ chunk: Data) throws -> [Data] {
         var clips: [Data] = []
@@ -34,7 +40,7 @@ struct CommandAudio {
                 samples = samples.suffix(Self.frameSize * 10)
             } else {
                 quietFrames += 1
-                if quietFrames == 25 {
+                if quietFrames == endAfterQuietFrames {
                     if voicedFrames >= 5 { clips.append(wav()) }
                     samples = Data()
                     voicedFrames = 0

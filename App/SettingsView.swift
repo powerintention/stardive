@@ -1,3 +1,4 @@
+import SonioxSpeech
 import SwiftUI
 
 struct SettingsView: View {
@@ -38,6 +39,20 @@ struct SettingsView: View {
                     .accessibilityIdentifier("apple-speech-language")
                 } footer: {
                     Text("The language used for voice input with Apple Speech, Soniox and OpenRouter, and for the assistant’s replies. It applies from the next Talk session.")
+                }
+
+                Section {
+                    Picker(selection: $session.endOfSpeechPause) {
+                        ForEach(SpeechPausePreset.allCases) { preset in
+                            Text(preset.title).tag(preset)
+                        }
+                    } label: {
+                        Label("End-of-speech pause", systemImage: "timer")
+                    }
+                    .pickerStyle(.menu)
+                    .accessibilityIdentifier("end-of-speech-pause")
+                } footer: {
+                    Text("How long you can pause in the middle of a sentence before Stardive treats it as finished. Comfort (2.5 s) avoids cutting a sentence at a short breath; Normal (1.2 s) reacts sooner. It applies from the next Talk session.")
                 }
 
                 Section {

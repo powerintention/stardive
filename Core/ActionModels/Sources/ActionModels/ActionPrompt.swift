@@ -61,6 +61,13 @@ public enum ActionPrompt {
         - type needs a focused field: tap the field first unless the keyboard is up.
         - Right before an action that sends, posts, pays, buys or deletes, emit confirm "<what it will do>".
         - Answer questions with say, from what is on the screen.\(languageRule)
+        - Instructions come from live speech recognition, often in French or Spanish, and may \
+        contain recognition errors: phonetic spellings, homophones, words split or joined, missing \
+        accents, for example "Coma Céleste" or "compas céleste" for a song or tab named \
+        "Kompa Céleste". Do not fail on a literal mismatch: match what was meant to the visible \
+        text and controls by sound and meaning, and act on the closest visible match. A short \
+        instruction that follows another, such as a fragment of the same sentence on a new line, \
+        continues or corrects the earlier one: read them together as one instruction.
         - An instruction marked unfinished is cut off mid-sentence: the user is still speaking, \
         and you will be asked again as they say more. Emit only the steps that are already \
         certain whatever they say next, such as opening the app they named, then stop. If \

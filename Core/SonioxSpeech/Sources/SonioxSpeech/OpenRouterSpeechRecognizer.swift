@@ -37,6 +37,8 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     private let model: Model
     /// ISO 639-1 code for recorded-command transcription; nil lets the model detect the language.
     private let language: String?
+    /// Seconds of silence that end a command (the end-of-speech pause); nil keeps the original delays.
+    private let endOfSpeechPause: TimeInterval?
     private let makeSocket: @Sendable (URLRequest) -> any SonioxSocket
     private let session: URLSession
     private var socket: (any SonioxSocket)?
@@ -44,16 +46,18 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
     private var started = false
     private var stopped = false
 
-    public init(apiKey: String, model: Model, language: String? = nil) {
-        self.init(apiKey: apiKey, model: model, language: language, session: URLSession(configuration: .ephemeral),
+    public init(apiKey: String, model: Model, language: String? = nil, endOfSpeechPause: TimeInterval? = nil) {
+        self.init(apiKey: apiKey, model: model, language: language, endOfSpeechPause: endOfSpeechPause,
+                  session: URLSession(configuration: .ephemeral),
                   makeSocket: { URLSessionSonioxSocket(request: $0) })
     }
 
-    init(apiKey: String, model: Model, language: String? = nil, session: URLSession,
+    init(apiKey: String, model: Model, language: String? = nil, endOfSpeechPause: TimeInterval? = nil, session: URLSession,
          makeSocket: @escaping @Sendable (URLRequest) -> any SonioxSocket) {
         self.apiKey = apiKey
         self.model = model
         self.language = language
+        self.endOfSpeechPause = endOfSpeechPause
         self.session = session
         self.makeSocket = makeSocket
         (events, output) = AsyncStream.makeStream()
@@ -89,7 +93,7 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
             })
         } else {
             workers.append(Task { [weak self, audio] in
-                var recording = CommandAudio()
+                var recording = endOfSpeechPause.map { CommandAudio(endAfterSilence: $0) } ?? CommandAudio()
                 do {
                     for await data in audio {
                         try Task.checkCancellation()
@@ -133,7 +137,8 @@ public actor OpenRouterSpeechRecognizer: SpeechRecognizing {
             .init(name: "model", value: model.rawValue),
             .init(name: "audio_format", value: "pcm_16000"),
             .init(name: "commit_strategy", value: "vad"),
-            .init(name: "vad_silence_threshold_secs", value: "0.5"),
+            .init(name: "vad_silence_threshold_secs",
+                  value: endOfSpeechPause.map { String(format: "%.1f", $0) } ?? "0.5"),
         ]
         var request = URLRequest(url: url.url!, timeoutInterval: 10)
         request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")

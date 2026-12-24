@@ -51,6 +51,10 @@ final class SessionController: ObservableObject {
     @Published var appleSpeechLanguage = AppleSpeechLanguage.saved {
         didSet { UserDefaults.standard.set(appleSpeechLanguage.rawValue, forKey: AppleSpeechLanguage.defaultsKey) }
     }
+    /// How long a pause may last mid-sentence before the command is considered finished.
+    @Published var endOfSpeechPause = SpeechPausePreset.saved() {
+        didSet { endOfSpeechPause.save() }
+    }
     @Published private(set) var isStarting = false
     @Published private(set) var isStopping = false
     @Published private(set) var isRunning = false
@@ -131,6 +135,7 @@ final class SessionController: ObservableObject {
             var config = AgentLoopConfig()
             config.confirmationSeconds = skipActionCountdowns ? 0 : countdownSeconds
             config.confirmBeforeTypingAndEnter = confirmTypingAndEnter
+            config.correctionWindow = endOfSpeechPause.correctionWindow
             ActionPrompt.responseLanguage = appleSpeechLanguage.responseLanguageName
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
             self.loop = loop
@@ -296,7 +301,8 @@ final class SessionController: ObservableObject {
         switch voiceChoice {
         case .automatic, .soniox:
             if let key = SecretStore.get(.soniox) {
-                recognizer = SonioxSpeechRecognizer(apiKey: key, languageHints: appleSpeechLanguage.sonioxLanguageHints)
+                recognizer = SonioxSpeechRecognizer(apiKey: key, languageHints: appleSpeechLanguage.sonioxLanguageHints,
+                                                    endpoint: endOfSpeechPause.sonioxEndpoint)
                 speechName = "soniox"
             } else if voiceChoice == .soniox {
                 throw Failure.missingKey("Soniox")
@@ -307,7 +313,8 @@ final class SessionController: ObservableObject {
             speechName = "apple"
         case .openRouter(let model):
             guard let key = SecretStore.get(.openrouter) else { throw Failure.missingKey("OpenRouter") }
-            recognizer = OpenRouterSpeechRecognizer(apiKey: key, model: model, language: appleSpeechLanguage.languageCode)
+            recognizer = OpenRouterSpeechRecognizer(apiKey: key, model: model, language: appleSpeechLanguage.languageCode,
+                                                    endOfSpeechPause: endOfSpeechPause.seconds)
             speechName = model.rawValue
         }
     }

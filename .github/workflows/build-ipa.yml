@@ -104,15 +104,15 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG="${GITHUB_REF_NAME}"
           else
-            TAG="v0.1.0-beta.2-pi-v1.1"
+            TAG="v0.1.0-beta.2-pi-v1.2"
           fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/Stardive.ipa dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" dist/Stardive.ipa dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" \
               --target "$GITHUB_SHA" --prerelease \
-              --title "Stardive PI v1.1: FR / ES / EN / Auto speech, multilingual safety" \
-              --notes "Unsigned Stardive.ipa built from ${GITHUB_SHA}. Adds Settings, Apple Speech language (Français (France) by default, Español (España), English (US), Auto), multilingual RiskGate and local commands (FR/ES), language for Soniox/OpenRouter and replies, prudent countdown options, log export, usage/cost counter, FR/ES Siri phrases and PILOES vocabulary for Apple Speech. Same bundle ID as upstream beta 2: io.github.danielou1208.stardive. Sign it with your own Apple account before installing. The iCTRLUITests-Runner is unchanged: use the upstream v0.1.0-beta.2 runner."
+              --title "Stardive PI v1.2: adjustable end-of-speech pause, speech-error interpretation" \
+              --notes "Unsigned Stardive.ipa built from ${GITHUB_SHA}. Adds an End-of-speech pause setting (Normal 1.2 s, Comfort 2.5 s by default, Long 4 s) used by Apple Speech, OpenRouter and Soniox, so a short breath no longer cuts a French or Spanish sentence into fragments; Apple Speech keeps the words when it ends its task early and waits for the whole pause. The action model is told to match misheard words (for example Coma Céleste or compas céleste) to what is on screen by sound and meaning, and to read follow-up fragments with the previous instruction. PILOES vocabulary for Apple Speech completed (PCC, RING, BROCH, INTER, Malt, GrokBot, Shazam, WhatsApp, YouTube, Safari, Réglages). Same bundle ID as upstream beta 2: io.github.danielou1208.stardive. Sign it with your own Apple account before installing. The iCTRLUITests-Runner is unchanged: use the upstream v0.1.0-beta.2 runner."
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size) \(.url)"'
           echo "Direct download: https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/Stardive.ipa"

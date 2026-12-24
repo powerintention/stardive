@@ -1,4 +1,5 @@
 import AVFoundation
+import SonioxSpeech
 import Speech
 
 /// Turns microphone buffers into utterances using Apple Speech.
@@ -24,13 +25,13 @@ final class SpeechPipeline {
     var onUtterance: ((String) -> Void)?
 
     /// Names Apple Speech should prefer when they sound like ordinary words.
-    static let contextualStrings = [
-        "Notion", "PILOES", "FMW", "FaM", "FlaM", "FloW", "FloWork", "FarM", "FarMa", "FraM", "FolloWork",
-        "Ikigai", "Stardive", "OpenRouter", "Jev",
-    ]
+    static let contextualStrings = SpeechVocabulary.contextualStrings
 
-    /// Seconds without a transcript change that end an utterance.
-    var endpointSilence: TimeInterval = 0.7
+    /// Seconds without a transcript change that end an utterance: the saved end-of-speech pause
+    /// (Settings → End-of-speech pause), read again at the start of each session.
+    var endpointSilence: TimeInterval = SpeechPausePreset.saved().seconds
+    /// Text kept from a recognition task that Apple ended on its own before the pause elapsed.
+    private var carried = ""
 
     /// Built from the saved Apple Speech language (Settings → Models) at the start of each session.
     private var recognizer: SFSpeechRecognizer?
@@ -61,6 +62,8 @@ final class SpeechPipeline {
         guard let recognizer, recognizer.isAvailable else { throw Failure.recognizerUnavailable }
 
         running = true
+        endpointSilence = SpeechPausePreset.saved().seconds
+        carried = ""
         beginRecognition()
     }
 
@@ -71,6 +74,7 @@ final class SpeechPipeline {
         endpoint = nil
         endRecognition()
         current = ""
+        carried = ""
     }
 
     // MARK: - Audio thread
@@ -117,22 +121,62 @@ final class SpeechPipeline {
         guard running, isCurrent else { return }
 
         if let result {
-            let text = result.bestTranscription.formattedString
+            let text = Self.join(carried, result.bestTranscription.formattedString)
             if text != current {
                 current = text
                 onPartial?(text)
                 scheduleEndpoint()
             }
             if result.isFinal {
-                finishUtterance()
+                // Only this pipeline ends audio, when it finishes an utterance; a final result
+                // here means Apple closed the task. Keep the words and keep listening until the
+                // pause has elapsed, so a final result on a short silence does not cut the sentence.
+                if current.isEmpty {
+                    finishUtterance()
+                } else {
+                    carryOnAfterAppleEndedTask(restartAfter: 0)
+                }
                 return
             }
         }
         if let error {
             // Long silences end a task with an error; start a fresh one.
             lastError = (error as NSError).localizedDescription
-            finishUtterance(restartAfter: 0.3)
+            if current.isEmpty {
+                // Nothing said yet: the words, if any, were already delivered or never came.
+                endRecognition()
+                restarts += 1
+                restart(after: 0.3)
+            } else {
+                carryOnAfterAppleEndedTask(restartAfter: 0.3)
+            }
         }
+    }
+
+    /// Apple ended the recognition task while a sentence was in progress. Keeps its words in
+    /// `carried`, starts a new task, and leaves the end-of-speech timer running: the utterance
+    /// ends only when the transcript has stayed unchanged for the whole pause.
+    private func carryOnAfterAppleEndedTask(restartAfter delay: TimeInterval) {
+        carried = current
+        endRecognition()
+        restarts += 1
+        if endpoint == nil { scheduleEndpoint() }
+        restart(after: delay)
+    }
+
+    private func restart(after delay: TimeInterval) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.running, self.task == nil else { return }
+            self.beginRecognition()
+        }
+    }
+
+    private static func join(_ first: String, _ second: String) -> String {
+        let a = first.trimmingCharacters(in: .whitespacesAndNewlines)
+        let b = second.trimmingCharacters(in: .whitespacesAndNewlines)
+        if a.isEmpty { return b }
+        if b.isEmpty { return a }
+        return a + " " + b
     }
 
     private func scheduleEndpoint() {
@@ -147,14 +191,12 @@ final class SpeechPipeline {
         endpoint = nil
         let text = current.trimmingCharacters(in: .whitespacesAndNewlines)
         current = ""
+        carried = ""
         endRecognition()
         if !text.isEmpty {
             onUtterance?(text)
         }
         restarts += 1
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-            guard let self, self.running, self.task == nil else { return }
-            self.beginRecognition()
-        }
+        restart(after: delay)
     }
 }
