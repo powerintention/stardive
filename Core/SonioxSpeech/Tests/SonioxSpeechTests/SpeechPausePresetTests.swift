@@ -67,7 +67,8 @@ final class SpeechPausePresetTests: XCTestCase {
         XCTAssertEqual(try comfort.append(speech + silence + speech + silence + silence + silence).count, 1)
         var normal = CommandAudio(endAfterSilence: SpeechPausePreset.normal.seconds)
         XCTAssertEqual(try normal.append(speech + silence + speech + silence + silence).count, 1)
-        XCTAssertEqual(try normal.append(silence).count, 1)
+        // The command was already delivered once; trailing silence adds nothing.
+        XCTAssertEqual(try normal.append(silence).count, 0)
     }
 
     func testPILOESVocabularyIsComplete() {
