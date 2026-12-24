@@ -31,6 +31,8 @@ final class SpeechPipeline {
     /// Seconds without a transcript change that end an utterance: the saved end-of-speech pause
     /// (Settings → End-of-speech pause), read again at the start of each session.
     var videoMode = false
+    // Timing hint only. The loop checks the live rule, app and screen again before acting.
+    private var activePhrases = Set<String>()
     var endpointSilence: TimeInterval = SpeechPausePreset.saved().seconds
     /// Text kept from a recognition task that Apple ended on its own before the pause elapsed.
     private var carried = ""
@@ -65,6 +67,10 @@ final class SpeechPipeline {
 
         running = true
         endpointSilence = SpeechPausePreset.saved().seconds
+        activePhrases.removeAll()
+        if videoMode, let book = try? VideoStore.shared.update({ _ in }) {
+            activePhrases = Set(book.rules.filter { $0.enabled }.map { $0.phrase })
+        }
         carried = ""
         beginRecognition()
     }
@@ -185,7 +191,7 @@ final class SpeechPipeline {
         endpoint?.cancel()
         let item = DispatchWorkItem { [weak self] in self?.finishUtterance() }
         endpoint = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + (videoMode ? VideoSpeech.delay(current, normal: endpointSilence) : endpointSilence), execute: item)
+        DispatchQueue.main.asyncAfter(deadline: .now() + (videoMode ? VideoSpeech.delay(current, normal: endpointSilence, active: activePhrases) : endpointSilence), execute: item)
     }
 
     private func finishUtterance(restartAfter delay: TimeInterval = 0) {
