@@ -11,11 +11,8 @@ permissions:
 
 jobs:
   build:
-    # GitHub-hosted Intel macOS 26 (Xcode 26.x, iOS 26.5 SDK). The arm64 labels xcode-27 and
-    # macos-26 were never acquired by a hosted runner (macOS arm64 capacity constraints).
-    # An app built with the iOS 26 SDK runs natively on iOS/iPadOS 27.
-    timeout-minutes: 25
-    runs-on: macos-26-intel
+    timeout-minutes: 18
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
@@ -55,6 +52,7 @@ jobs:
           "$HOME/.local/bin/xcodegen" --version
 
       - name: Test the Swift packages on macOS
+        timeout-minutes: 10
         run: |
           for p in Core/AgentLoop Core/ActionModels Core/SonioxSpeech Core/RunnerClient Core/StardiveProtocol; do
             echo "::group::$p"
