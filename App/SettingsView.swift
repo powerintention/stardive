@@ -42,7 +42,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.6 · build 11").font(.caption)
+                    Text("Stardive PI 1.6.1 · build 12").font(.caption)
                     NavigationLink("Mémoire PI 1.5") { VideoBookView() }
                     Toggle("Local uniquement · 0 appel IA externe", isOn: $session.localOnly)
                     Text("Au prochain Talk, ce mode impose Pilote et Apple Speech sur l’appareil. Il ignore les modèles sélectionnés. Les commandes inconnues s’arrêtent ici.").font(.footnote)

@@ -1,0 +1,40 @@
+{
+  "name": "Stardive PI",
+  "subtitle": "Versions PI de Stardive pour SideStore",
+  "description": "Versions PI de Stardive, distribuées sans signature. iCTRLUITests-Runner est fourni séparément.",
+  "iconURL": "https://raw.githubusercontent.com/powerintention/stardive/main/docs/images/horizon.jpg",
+  "website": "https://github.com/powerintention/stardive",
+  "version": 2,
+  "nsfw": false,
+  "apps": [
+    {
+      "name": "Stardive PI",
+      "bundleIdentifier": "io.github.danielou1208.stardive",
+      "developerName": "powerintention",
+      "subtitle": "Commandes vocales sur iPad et iPhone",
+      "localizedDescription": "Pilotez vos apps à la voix. À partir de PI 1.6.1, le mode Local uniquement limite les actions aux commandes intégrées et aux raccourcis activés. Les autres modes peuvent transmettre des données à des services externes. Le composant iCTRLUITests-Runner doit être installé séparément.",
+      "iconURL": "https://raw.githubusercontent.com/powerintention/stardive/main/docs/images/horizon.jpg",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "7",
+          "date": "2026-12-24T16:45:36Z",
+          "localizedDescription": "Stardive PI v1.2 (tag v0.1.0-beta.2-pi-v1.2). Pause de fin de parole réglable (Normal 1,2 s, Confort 2,5 s par défaut, Longue 4 s) pour Apple Speech, OpenRouter et Soniox. Le modèle d'action rapproche les mots mal entendus de ce qui est affiché, par le son et le sens. Vocabulaire PILOES complété pour Apple Speech. SHA-256 9c91e7974474562421a1a3b2cc5d0210c0798c3ba5a63671fe7cfe47f5cf756d.",
+          "downloadURL": "https://github.com/powerintention/stardive/releases/download/v0.1.0-beta.2-pi-v1.2/Stardive.ipa",
+          "size": 914380,
+          "sha256": "9c91e7974474562421a1a3b2cc5d0210c0798c3ba5a63671fe7cfe47f5cf756d",
+          "minOSVersion": "26.5"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSMicrophoneUsageDescription": "Stardive listens for your spoken instructions while a session is running.",
+          "NSSpeechRecognitionUsageDescription": "Stardive turns your speech into instructions on this iPhone."
+        }
+      }
+    }
+  ],
+  "news": []
+}
