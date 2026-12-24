@@ -40,8 +40,17 @@ jobs:
             grep -n -A1 deploymentTarget project.yml
           fi
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen (official universal release build, no Homebrew source build on Intel)
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip"             https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          mkdir -p "$HOME/.local/bin"
+          cp -R "$RUNNER_TEMP/xcodegen/bin/xcodegen" "$HOME/.local/bin/"
+          mkdir -p "$HOME/.local/share"
+          cp -R "$RUNNER_TEMP/xcodegen/share/xcodegen" "$HOME/.local/share/"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/xcodegen" --version
 
       - name: Test the Swift packages on macOS
         run: |
