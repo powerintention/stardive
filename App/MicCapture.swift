@@ -33,6 +33,15 @@ final class MicCapture {
         do {
             let engine = AVAudioEngine()
             let input = engine.inputNode
+            // Configure before reading the hardware format. A fresh engine is used on route changes.
+            if UserDefaults.standard.bool(forKey: "piVoiceProcessing") {
+                do { try input.setVoiceProcessingEnabled(true) }
+                catch {
+                    throw NSError(domain: "Stardive.Audio", code: 1, userInfo: [
+                        NSLocalizedDescriptionKey: "Traitement vocal indisponible. Désactivez le filtre expérimental puis relancez Talk."
+                    ])
+                }
+            }
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0,
                   format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else {
