@@ -49,6 +49,15 @@ extension LocalCommandTests {
 }
 
 final class VideoSpeechTests: XCTestCase {
+    func testInterruptions() {
+        for s in ["Quand", "Tout met des chaussures", "On dit pilote", "Piloter", "Pilote2"] {
+            XCTAssertFalse(VideoSpeech.interruptsCountdown(s))
+        }
+        for s in ["Pilote", "Stop", "Piloto, pausa", "Pilotte", "Pilotes !", "annule"] {
+            XCTAssertTrue(VideoSpeech.interruptsCountdown(s))
+        }
+        XCTAssertEqual(VideoSpeech.command("Piloto, pausa"), "pausa")
+    }
     func testFilter() {
         for s in ["Pilote", "Pilote…", "Piloter la vidéo", "On dit pilote pause", "Abonnez-vous", "Quand", "PILOTE2"] {
             XCTAssertNil(VideoSpeech.command(s))

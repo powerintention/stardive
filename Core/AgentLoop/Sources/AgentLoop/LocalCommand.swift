@@ -63,12 +63,20 @@ enum LocalCommand: Equatable {
 }
 
 public enum VideoSpeech {
+    private static let wakeWords = ["pilote", "pilot", "piloto", "pilotte", "pilotes"]
+
+    public static func interruptsCountdown(_ raw: String) -> Bool {
+        let word = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased().trimmingCharacters(in: .punctuationCharacters)
+        return wakeWords.contains(word) || command(raw) != nil
+    }
+
     // Drop background transcripts before they can trigger a model call.
     public static func command(_ raw: String) -> String? {
         if LocalCommand(utterance: raw) == .stop { return raw }
         let words = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let prefix = words.prefix(while: { $0.isLetter })
-        guard ["pilote", "pilot"].contains(prefix.lowercased()) else { return nil }
+        guard wakeWords.contains(prefix.lowercased()) else { return nil }
         let tail = words.dropFirst(prefix.count)
         guard let first = tail.first, first.isWhitespace || first.isPunctuation else { return nil }
         let text = String(tail.drop(while: { $0.isWhitespace || ",.:;!?…".contains($0) }))

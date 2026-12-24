@@ -391,8 +391,9 @@ final class SessionController: ObservableObject {
         case .partial(let text):
             if phase == .listening { show(.listening, "Listening", heard: text) }
             if filteringVideo {
-                // Preserve immediate cancellation even before the wake phrase is complete.
-                await loop.cancelPendingConfirmation()
+                if VideoSpeech.interruptsCountdown(text) {
+                    await loop.cancelPendingConfirmation()
+                }
                 return
             }
             await loop.handle(partial: text)
