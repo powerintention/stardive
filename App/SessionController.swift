@@ -186,7 +186,8 @@ final class SessionController: ObservableObject {
 
     /// `listening: false` starts a test session: the microphone runs only to keep the app alive
     /// in the background, and nothing it picks up is recognised or sent anywhere.
-    func start(listening: Bool = true) async {
+    private var masterReader:PIReader?
+    func start(listening: Bool = true, reader:PIReader? = nil) async {
         guard canConfigure else { return }
         isStarting = true
         defer {
@@ -212,9 +213,10 @@ final class SessionController: ObservableObject {
         label = "Starting"
         heard = ""
         let startup = Task {
-            strictLocal = localOnly
-            actSession = strictLocal && actOnly && !piPractice && listening
-            rehearsing = strictLocal && (piPractice || actSession) && listening
+            masterReader=reader
+            strictLocal = localOnly || reader != nil
+            actSession = reader == nil && strictLocal && actOnly && !piPractice && listening
+            rehearsing = strictLocal && (piPractice || actSession || reader != nil) && listening
             let model: (any ActionModel)?
             if strictLocal {
                 model = nil
@@ -347,6 +349,7 @@ final class SessionController: ObservableObject {
     }
 
     private func teardown() async {
+        masterReader=nil
         meter?.invalidate()
         meter = nil
         inputMonitor?.stop()
@@ -611,6 +614,18 @@ final class SessionController: ObservableObject {
             }
             await loop.handle(partial: text)
         case .utterance(let raw):
+            if let reader=masterReader {
+                guard isRunning, let phrase=VideoSpeech.command(raw) else {return}
+                let key=PILesson.key(phrase)
+                if ["stop","arrete","arrete le pilote"].contains(key) { await stop();return }
+                if let lesson=lessons41.first(where:{$0.phrase==key}) {
+                    if lesson.label=="unknown" {reader.note="Exemple PI · aucune action";return}
+                    if lesson.label=="path" {reader.run("parcours master");return}
+                    if lesson.label=="up" || lesson.label=="down" {reader.run(lesson.label=="up" ? "remonte":"descends");return}
+                }
+                reader.run(phrase)
+                return
+            }
             let text: String
             if filteringVideo {
                 let now = ProcessInfo.processInfo.systemUptime

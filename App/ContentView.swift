@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ContentView: View {
     @EnvironmentObject private var session: SessionController
+    @State private var readingPI=false
     @State private var showingSettings = false
 
     var body: some View {
@@ -39,6 +40,12 @@ struct ContentView: View {
                     }
                     if let stamp = session.actStamp { ACTLive(stamp:stamp) }
                     if session.localOnly { ACTMissionStatus(model:session.actMission) }
+                    if session.localOnly {
+                        Button("Master PI · ouvrir un HTML") { readingPI=true }
+                            .buttonStyle(.bordered)
+                            .disabled(!session.canConfigure)
+                            .fullScreenCover(isPresented:$readingPI){ PIMasterReader().environmentObject(session) }
+                    }
                     ModelPickers()
                         .disabled(!session.canConfigure)
 
