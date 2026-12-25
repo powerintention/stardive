@@ -14,7 +14,7 @@ Demande: fais défiler vers le bas)PI",nullptr,0,out,sizeof out);
  std::vector<int16_t> audio(16000*30);
  auto n=fread(audio.data(),2,audio.size(),stdin);
  if(pi_prepare_voice("tiny.bin",0)!=1)return 10;
- int rc=pi_speech("tiny.bin",argc==2?"fr":"en",audio.data(),n,out,sizeof out);
+ int rc=pi_speech_prompt("tiny.bin",argc==2?"fr":"en",audio.data(),n,out,sizeof out,argc==2?"Pilote, plein écran, pause, lecture, reprends la vidéo, descends, remonte, en veille.":"");
  printf("PI TEST Whisper rc=%d result=%s\n",rc,out);
  pi_release_voice();
  return rc || (argc==2 ? !*out : !strstr(out,"country"));
