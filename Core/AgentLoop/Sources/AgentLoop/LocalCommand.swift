@@ -121,6 +121,10 @@ public enum VideoSpeech {
              "pantalla completa", "full screen", "fullscreen": return .expand
         case "pause video", "mets le clip en pause", "pause la video", "pausa", "pause video playback": return .pause
         case "saute la pub", "zappe la pub", "passe lannonce", "ignore lannonce",
+             "ignore la publicite", "ignorer la pub", "ignorer les pubs", "ignore les pubs",
+             "ignore les publicites", "ignorer les publicites", "passe les publicites", "passe les pubs",
+             "passe les annonces", "ignore les annonces", "ignorer les annonces", "saute la publicite",
+             "zappe les pubs", "passe la pub sur youtube", "ignore les publicites sur youtube",
              "skip ad", "skip ads", "saltar anuncio": return .skip
         default: return nil
         }
@@ -135,7 +139,7 @@ public enum VideoSpeech {
         case .expand: return ["plein ecran", "plein ecran (f)", "full screen", "fullscreen", "full screen (f)", "fullscreen (f)", "pantalla completa", "pantalla completa (f)"].contains(name)
         case .resume: return ["play", "play (k)", "lecture", "lecture (k)", "lire", "lire (k)", "reprendre la lecture", "reproducir", "reproducir (k)"].contains(name)
         case .pause: return ["pause", "pause (k)", "mettre en pause", "mettre en pause (k)", "suspendre la lecture", "pausa", "pausa (k)"].contains(name)
-        case .skip: return ["ignorer la publicite", "ignorer les annonces", "passer l'annonce", "ignorer l'annonce", "passer la publicite", "passer les annonces", "saltar anuncio", "saltar anuncios", "skip ad", "skip ads"].contains(name)
+        case .skip: return ["ignorer la pub", "passer la pub", "ignorer les publicites", "passer les publicites", "ignorer la publicite", "ignorer les annonces", "passer l'annonce", "ignorer l'annonce", "passer la publicite", "passer les annonces", "saltar anuncio", "saltar anuncios", "skip ad", "skip ads"].contains(name)
         }
     }
 
@@ -154,6 +158,9 @@ public enum VideoSpeech {
         if screen.keyboardVisible { return "\(title) · fermez le clavier." }
         guard let intent = playback(text) else { return "Commande vidéo inconnue." }
         let hits = screen.elements.filter { $0.kind == "Button" && matches(intent, label: $0.label) }
+        if hits.isEmpty, intent == .skip {
+            return "\(title) · aucun bouton explicite pour passer la publicité. Réessayez quand il apparaît."
+        }
         guard !hits.isEmpty else { return "\(title) · bouton absent. Touchez la vidéo pour afficher les commandes." }
         guard hits.count == 1, let hit = hits.first, hit.editorKind == nil else {
             return "\(title) · cible ambiguë. Gardez un seul lecteur visible."
@@ -347,6 +354,13 @@ extension VideoSpeech {
         return copy
     }
 
+    public static func adReport(_ screen: Observation) -> String {
+        if button("passe la pub", on: screen) != nil {
+            return "Pub · bouton unique repéré · aucun geste."
+        }
+        return "Pub · " + (targetIssue("passe la pub", on: screen) ?? "aucune cible")
+    }
+
     public static func trial(_ screen: Observation) throws -> String {
         let compact = projection("plein écran", screen)
         let a = button("plein écran", on: screen)
@@ -355,7 +369,7 @@ extension VideoSpeech {
         let small = try JSONEncoder().encode(compact.elements).count
         let verdict = a != b ? "Divergence" : a != nil ? "Même cible · effet non testé" :
             targetIssue("plein écran", on: screen) ?? "Aucune cible"
-        return "\(verdict)\nÉléments JSON · \(full) → \(small) octets. JPEG séparé · \(screen.jpeg?.count ?? 0) octets. \(compact.elements.count) candidat(s)."
+        return "\(verdict)\nÉléments JSON · \(full) → \(small) octets. JPEG séparé · \(screen.jpeg?.count ?? 0) octets. \(compact.elements.count) candidat(s).\n" + adReport(screen)
     }
 }
 

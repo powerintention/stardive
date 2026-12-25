@@ -31,7 +31,7 @@ struct PIConnectionView: View {
         await probe("device_info") { try await RunnerClient(credentials:key).diagnosticDevice() }
         await probe("Éléments seuls") {
             let frame = try await RunnerClient(credentials:key).observe(includeImage:false)
-            return "\(frame.elements.count) éléments · \(frame.width)×\(frame.height) pt"
+            return "\(frame.elements.count) éléments · \(frame.width)×\(frame.height) pt\n" + VideoSpeech.adReport(frame)
         }
         await probe("JPEG seul") { try await RunnerClient(credentials:key).diagnosticJPEG() }
         var summary: (() throws -> String)?
@@ -86,6 +86,9 @@ struct PIConnectionView: View {
                 Stepper("Limite · \(cap) gestes",value:$cap,in:1...8)
                 Text("En Local uniquement, dites « Pilote, cherche plus bas ACT TIME » ou « Pilote, cherche plus haut budget ». Safari, YouTube, Notes, Fichiers et Notion. Recherche parmi les libellés accessibles, sans ouvrir de résultat. Arrêt si une vue se répète. Vérifiez le sens du défilement avant usage.")
             }.disabled(!session.canConfigure)
+            Section("Publicité · YouTube et Safari") {
+                Text("Pendant Talk en mode local avec iCTRL, dites « Pilote, passe la pub » ou « Pilote, ignore les publicités ». Une demande vise une seule publicité. Attendez le bouton explicite de passage. Aucune surveillance en continu.")
+            }
             Section("Mission cinéma · Safari et YouTube") {
                 Toggle("Enchaîner et vérifier en local",isOn:$cinema).disabled(!session.canConfigure)
                 Text("Au prochain Talk en Local uniquement, affichez les commandes d’un seul lecteur. Dites « Pilote, pause puis plein écran » ou « Pilote, lecture puis plein écran ». Deux gestes maximum. Vérification des libellés sans image après chaque appui. Si les commandes disparaissent, réaffichez-les et répétez la demande.")
