@@ -88,3 +88,24 @@ final class VideoBookTests: XCTestCase {
         XCTAssertTrue(d.rules.isEmpty)
     }
 }
+
+extension VideoBookTests {
+    func testScopedFrenchVariants() throws {
+        var book = VideoBook.seeds()
+        let index = try XCTUnwrap(book.rules.firstIndex { $0.app == safari && $0.phrase == "agrandis" })
+        for word in ["agrandi", "agrandit"] {
+            XCTAssertNil(book.match(word, app: safari))
+        }
+        book.rules[index].enabled = true
+        for word in ["agrandi", "agrandit", "agrandis"] {
+            XCTAssertEqual(book.match(word, app: safari)?.id, book.rules[index].id)
+            XCTAssertNil(book.match(word, app: VideoBook.apps[1]))
+        }
+        for phrase in ["agrandi la vidéo", "agrandit l’écran", "agrandis l'écran"] {
+            XCTAssertEqual(VideoSpeech.playback(phrase), .expand)
+        }
+        XCTAssertNil(VideoSpeech.playback("ne pas agrandir l'écran"))
+        XCTAssertNil(VideoSpeech.playback("agrandi la vidéo puis envoie"))
+        XCTAssertTrue(VideoSpeech.matches(.pause, label: "Pause (k)"))
+    }
+}

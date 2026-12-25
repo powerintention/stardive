@@ -76,6 +76,9 @@ final class SessionController: ObservableObject {
     @Published private(set) var phase: Phase = .listening
     @Published private(set) var label = "Idle"
     @Published private(set) var heard = ""
+    @Published private(set) var pilotReport = ""
+    @Published private(set) var filteredCount = 0
+    @Published private(set) var pilotAccepted = 0
     @Published private(set) var utterances: [String] = []
     @Published private(set) var problem = ""
     @Published private(set) var level: Float = 0
@@ -127,6 +130,9 @@ final class SessionController: ObservableObject {
             isStarting = false
         }
         problem = ""
+        pilotReport = ""
+        filteredCount = 0
+        pilotAccepted = 0
         utterances = []
         lastTask = nil
         sessionPromptTokens = 0
@@ -402,6 +408,14 @@ final class SessionController: ObservableObject {
             for await metrics in loop.metrics {
                 guard !Task.isCancelled else { break }
                 self?.lastTask = metrics
+                let result: String
+                switch metrics.outcome {
+                case .failed(let reason): result = reason
+                case .interrupted: result = "Interrompu"
+                case .done: result = "Terminé · effet à vérifier"
+                default: result = "Résultat non confirmé"
+                }
+                self?.pilotReport = "Dernier essai · \(metrics.actions) action(s) · \(metrics.modelCalls) appel(s) au modèle d’action\n\(result)"
                 self?.addUsage(metrics)
                 let early = metrics.startedEarlyBy > 0
                     ? String(format: ", started %.2f s before the sentence ended (%d early calls)", metrics.startedEarlyBy, metrics.earlyModelCalls)
@@ -429,9 +443,11 @@ final class SessionController: ObservableObject {
             let text: String
             if filteringVideo {
                 guard let command = VideoSpeech.command(raw) else {
+                    filteredCount += 1
                     if phase == .listening { show(.listening, "Pilote…", heard: "") }
                     return
                 }
+                pilotAccepted += 1
                 text = command
             } else { text = raw }
             utterances.append(text)

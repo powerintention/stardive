@@ -36,6 +36,13 @@ struct ContentView: View {
                     ModelPickers()
                         .disabled(!session.canConfigure)
 
+                    if session.filteredCount + session.pilotAccepted > 0 {
+                        Text("Pilote · \(session.pilotAccepted) accepté(s) · \(session.filteredCount) filtré(s) sans commande valide. Le préfixe est retiré à l’affichage.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if !session.pilotReport.isEmpty {
+                        Text(session.pilotReport).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    }
                     ForEach(Array(session.utterances.enumerated()), id: \.offset) { _, text in
                         Text(text)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -101,7 +108,8 @@ struct ModelPickers: View {
     @State private var showingActions = false
 
     private var actionTitle: String {
-        switch session.actionChoice {
+        if session.localOnly { return "PI · Pilote local" }
+        return switch session.actionChoice {
         case .automatic: "Automatic"
         case .model(let id): session.actionCatalog.model(id).name
         }
@@ -139,7 +147,7 @@ struct ModelPickers: View {
                 }
                 Divider()
                 LabeledContent {
-                    Picker("Voice input", selection: $session.voiceChoice) {
+                    Picker("Voice input", selection: session.localOnly ? Binding<VoiceChoice>.constant(.apple) : $session.voiceChoice) {
                         ForEach([VoiceChoice.automatic, .soniox, .apple], id: \.self) { choice in
                             Text(choice.title).tag(choice)
                         }
@@ -157,6 +165,7 @@ struct ModelPickers: View {
                 }
                 .frame(minHeight: 48)
             }
+            .disabled(session.localOnly)
             .pickerStyle(.menu)
             .buttonStyle(.borderless)
             .padding(.leading, 16)
@@ -178,6 +187,8 @@ struct ModelPickers: View {
     }
 
     private var hint: String {
+        if session.localOnly { return "Sur cet appareil · Apple Speech et Pilote. Pour changer de modèle, arrêtez Talk puis désactivez Local uniquement dans Réglages." }
+        if session.videoMode { return "Pilote · les commandes vidéo reconnues sont traitées localement. Les autres peuvent solliciter le modèle sélectionné. Arrêtez Talk pour changer de modèle." }
         if session.isRunning { return "Stop the session to change models." }
         switch session.voiceChoice {
         case .automatic: return "Automatic uses Soniox when a key is available, otherwise Apple Speech."

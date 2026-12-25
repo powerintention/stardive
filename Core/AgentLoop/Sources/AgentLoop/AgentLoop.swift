@@ -454,6 +454,25 @@ public actor AgentLoop {
         return .done
     }
 
+    // Re-read controls without an image. Never guess a point or tap to reveal a hidden player.
+    private func videoTarget(_ text: String, on initial: Observation) async throws -> (Observation, ScreenElement) {
+        var screen = initial
+        let app = initial.appBundleID.lowercased()
+        if VideoBook.apps.prefix(2).contains(app), !initial.keyboardVisible,
+           clock.now().timeIntervalSince(initial.capturedAt) >= 0.45 || VideoSpeech.button(text, on: initial) == nil {
+            if VideoSpeech.button(text, on: initial) == nil { try await clock.sleep(seconds: 0.18) }
+            try Task.checkCancellation()
+            screen = try await onPhone { try await self.phone.observe(includeImage: false) }
+            guard screen.appBundleID.lowercased() == app else {
+                throw TaskFailure.phone("Fenêtre modifiée. Replacez la vidéo au premier plan.")
+            }
+        }
+        guard let button = VideoSpeech.button(text, on: screen) else {
+            throw TaskFailure.phone(VideoSpeech.targetIssue(text, on: screen) ?? "Bouton indisponible.")
+        }
+        return (screen, button)
+    }
+
     /// Makes one model call and performs the actions of its reply as they arrive.
     private func runBatch(decidedFrom observation: Observation, turn: inout Turn) async throws -> BatchEnd {
         try Task.checkCancellation()
@@ -495,10 +514,10 @@ public actor AgentLoop {
                     case "descendre": action = .swipe(.up)
                     case "remonter": action = .swipe(.down)
                     default:
-                        guard let button = VideoSpeech.button(step, on: screen) else {
-                            throw TaskFailure.phone("Vérifiez les commandes visibles du lecteur.")
-                        }
-                        action = .tap(element: button.index)
+                        let target = try await videoTarget(step, on: screen)
+                        guard try owns(turn) else { throw CancellationError() }
+                        screen = target.0
+                        action = .tap(element: target.1.index)
                     }
                     guard RiskGate.risk(of: action, in: screen) == nil else {
                         throw TaskFailure.phone("Action indisponible pour un raccourci.")
@@ -520,14 +539,13 @@ public actor AgentLoop {
         }
         if config.videoMode, !early, turn.metrics.actions == 0, turn.metrics.modelCalls == 0,
            VideoSpeech.playback(assignment.spoken) != nil {
-            guard let button = VideoSpeech.button(assignment.spoken, on: observation) else {
-                throw TaskFailure.phone("Aucun bouton vidéo unique. Affichez les commandes du lecteur et réessayez.")
-            }
+            let (current, button) = try await videoTarget(assignment.spoken, on: observation)
+            guard try owns(turn) else { throw CancellationError() }
             let steps = ReplyEvents()
             steps.add(.action(.tap(element: button.index)))
             steps.add(.action(.done(summary: "Commande vidéo transmise")))
             steps.end(.success(()))
-            let result = try await carryOut(steps, decidedFrom: observation, askedWhileHearing: nil, turn: &turn)
+            let result = try await carryOut(steps, decidedFrom: current, askedWhileHearing: nil, turn: &turn)
             guard case .done = result else {
                 throw TaskFailure.phone("Cible vidéo modifiée. Vérifiez le lecteur.")
             }
