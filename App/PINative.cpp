@@ -11,6 +11,24 @@
 static std::mutex speechLock, intentLock;
 static whisper_context *voice = nullptr;
 static std::string voicePath;
+static bool voiceGPU = false;
+static bool prepare(const char *path, bool gpu) {
+    if(voice && voicePath == path && voiceGPU == gpu) return true;
+    if(voice) whisper_free(voice);
+    voice = nullptr;
+    auto params = whisper_context_default_params();
+    params.use_gpu = gpu;
+    voice = whisper_init_from_file_with_params(path,params);
+    if(!voice) return false;
+    voicePath = path;
+    voiceGPU = gpu;
+    return true;
+}
+int pi_prepare_voice(const char *path,int gpu) try {
+    std::lock_guard<std::mutex> guard(speechLock);
+    if(gpu && prepare(path,true)) return 2;
+    return prepare(path,false) ? 1 : 0;
+} catch(...) {return 0;}
 void pi_release_voice() {
     std::lock_guard<std::mutex> guard(speechLock);
     if(voice) whisper_free(voice);
@@ -18,22 +36,16 @@ void pi_release_voice() {
 }
 int pi_speech(const char *path,const char *language,const int16_t *audio,int count,char *output,int capacity) try {
     std::lock_guard<std::mutex> guard(speechLock);
-    if(!voice || voicePath != path) {
-        if(voice) whisper_free(voice);
-        voice = nullptr;
-        auto params = whisper_context_default_params();
-        params.use_gpu = false;
-        voice = whisper_init_from_file_with_params(path,params);
-        if(!voice) return 1;
-        voicePath = path;
-    }
+    if(!prepare(path,voiceGPU)) return 1;
     std::vector<float> samples(count);
     for(int i=0;i<count;++i) samples[i]=audio[i]/32768.f;
     auto p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     p.n_threads=3; p.no_context=true; p.single_segment=true; p.no_timestamps=true;
     p.language=language; p.translate=false; p.print_progress=false; p.print_realtime=false;
     p.temperature_inc=0; p.suppress_nst=true;
-    if(whisper_full(voice,p,samples.data(),count)!=0) return 2;
+    if(whisper_full(voice,p,samples.data(),count)!=0) {
+        if(!voiceGPU || !prepare(path,false) || whisper_full(voice,p,samples.data(),count)!=0) return 2;
+    }
     std::string result;
     for(int i=0;i<whisper_full_n_segments(voice);++i) result+=whisper_full_get_segment_text(voice,i);
     if(result.size()>=capacity) return 3;

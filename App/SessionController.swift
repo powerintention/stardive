@@ -72,6 +72,7 @@ final class SessionController: ObservableObject {
     @Published var piVoice = UserDefaults.standard.string(forKey:"piVoice") ?? "apple" {
         didSet { UserDefaults.standard.set(piVoice,forKey:"piVoice") }
     }
+    @Published private(set) var whisperStatus = ""
     private var whisperStream: PIWhisper?
     private var speechID = UUID()
     private var strictLocal = false
@@ -178,6 +179,7 @@ final class SessionController: ObservableObject {
             isStarting = false
         }
         problem = ""
+        whisperStatus = ""
         piFeedback = ""
         pilotReport = ""
         filteredCount = 0
@@ -442,7 +444,13 @@ final class SessionController: ObservableObject {
         if strictLocal && ["fr","es","en"].contains(piVoice) {
             let id = UUID()
             speechID = id
-            let stream = try PIWhisper(language:piVoice) { [weak self] value, failed in
+            show(.thinking,"Chargement de Whisper…",heard:"")
+            let stream = try PIWhisper(language:piVoice,report:{ [weak self] note in
+                Task { @MainActor in
+                    guard let self, self.speechID == id else { return }
+                    self.whisperStatus = note
+                }
+            }) { [weak self] value, failed in
                 Task { @MainActor in
                     guard let self, self.speechID == id, self.isRunning, self.loop === loop else { return }
                     if failed {
@@ -451,6 +459,10 @@ final class SessionController: ObservableObject {
                     } else { await self.receive(.utterance(value), from:loop) }
                 }
             }
+            let ready = try await stream.prepare()
+            try Task.checkCancellation()
+            guard speechID == id, self.loop === loop else { throw CancellationError() }
+            whisperStatus = ready
             whisperStream = stream
             try mic.start(.pcm16 { [weak stream] data in stream?.append(data) })
             return

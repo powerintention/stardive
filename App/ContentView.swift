@@ -48,6 +48,7 @@ struct ContentView: View {
                         Text("Pilote · \(session.pilotAccepted) accepté(s) · \(session.filteredCount) filtré(s) sans commande valide. Le préfixe est retiré à l’affichage.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
+                    if !session.whisperStatus.isEmpty { Text(session.whisperStatus).font(.footnote) }
                     if !session.piFeedback.isEmpty { Text(session.piFeedback).font(.callout) }
                     if !session.pilotReport.isEmpty {
                         Text(session.pilotReport).font(.callout).fixedSize(horizontal: false, vertical: true)

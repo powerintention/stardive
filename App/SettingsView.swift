@@ -43,7 +43,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.7.0 · build 17").font(.caption)
+                    Text("Stardive PI 1.7.1 · build 18").font(.caption)
                     NavigationLink("Mémoire PI 1.5") { VideoBookView() }
                     Toggle("Local uniquement · 0 appel IA externe", isOn: $session.localOnly)
                     Text("Au prochain Talk, ce mode utilise Pilote et la voix locale choisie. Les modèles distants sont désactivés. Activez Interprétation souple pour choisir votre interprète local.").font(.footnote)
@@ -58,7 +58,7 @@ struct SettingsView: View {
                                     Text("Whisper · English").tag("en")
                                 }
                                 PIAssetPicker(kind:"Whisper")
-                                Text("Whisper.cpp · fichier ggml multilingue .bin, tiny ou base conseillé. Parlez puis marquez 0,7 s de silence. Pendant le décodage, la parole peut être perdue.").font(.footnote)
+                                PIWhisperControls()
                             }.navigationTitle("Voix locale")
                         }.disabled(!session.canConfigure)
                     }
@@ -373,5 +373,21 @@ private struct KeyEditor: View {
     private func resetFeedback() {
         result = nil
         storageError = nil
+    }
+}
+
+struct PIWhisperControls: View {
+    @AppStorage("piMetal") private var metal = false
+    @AppStorage("piSilence") private var silence = 700
+    @AppStorage("piRMS") private var rms = 400
+    var body: some View {
+        Section("Whisper · réglages locaux") {
+            Toggle("Essayer Metal",isOn:$metal)
+            Text("Accélération GPU expérimentale. Si l’app se ferme ou ralentit, désactivez Metal et choisissez un modèle plus léger.")
+            Stepper("Silence · \(silence) ms",value:$silence,in:300...1500,step:100)
+            Stepper("Seuil micro · \(rms)",value:$rms,in:100...1500,step:50)
+            Text("Baissez le seuil si votre voix est faible. Montez-le si la vidéo déclenche l’écoute. Trois phrases maximum en cours ou en attente.")
+            Button("Restaurer les réglages audio") { metal = false; silence = 700; rms = 400 }
+        }
     }
 }

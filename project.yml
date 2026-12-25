@@ -22,8 +22,8 @@ settings:
   base:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.7.0"
-    CURRENT_PROJECT_VERSION: "17"
+    MARKETING_VERSION: "1.7.1"
+    CURRENT_PROJECT_VERSION: "18"
 targets:
   Stardive:
     type: application
@@ -57,7 +57,7 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: App/PINative.h
         HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/PINative"
         CLANG_CXX_LANGUAGE_STANDARD: "c++17"
-        OTHER_LDFLAGS: "$(inherited) $(SRCROOT)/PINative/libPI.a -lc++ -framework Accelerate -framework AudioToolbox -framework CoreMedia"
+        OTHER_LDFLAGS: "$(inherited) $(SRCROOT)/PINative/libPI.a -lc++ -framework Metal -framework MetalKit -framework Accelerate -framework AudioToolbox -framework CoreMedia"
   StardiveTests:
     type: bundle.unit-test
     platform: iOS

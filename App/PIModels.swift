@@ -128,45 +128,53 @@ struct PIAssetPicker: View {
 }
 
 final class PIWhisper: @unchecked Sendable {
-    private let queue = DispatchQueue(label:"pi.whisper",qos:.userInitiated)
+    private let capture = DispatchQueue(label:"pi.capture",qos:.userInitiated)
+    private static let decode = DispatchQueue(label:"pi.decode",qos:.userInitiated)
+    private let slots = DispatchSemaphore(value:3)
     private let path:String
     private let language:String
     private let deliver:@Sendable (String,Bool) -> Void
-    private var samples = [Int16]()
-    private var lead = [Int16]()
-    private var silence = 0
-    private var active = false
-    init(language:String,deliver:@escaping @Sendable (String,Bool) -> Void) throws {
+    private let report:@Sendable (String) -> Void
+    private var segmenter:PISegmenter
+    init(language:String,report:@escaping @Sendable(String)->Void,deliver:@escaping @Sendable (String,Bool) -> Void) throws {
         self.path = try PIAsset.location(PIAsset.selected("Whisper")).path
         self.language = language
         self.deliver = deliver
+        self.report = report
+        let prefs = UserDefaults.standard
+        self.segmenter = PISegmenter(pauseMS:prefs.object(forKey:"piSilence") as? Int ?? 700,rms:prefs.object(forKey:"piRMS") as? Int ?? 400)
+    }
+    func prepare() async throws -> String {
+        let path = self.path
+        let gpu = UserDefaults.standard.bool(forKey:"piMetal")
+        let code:Int32 = await withCheckedContinuation { c in
+            Self.decode.async { c.resume(returning:pi_prepare_voice(path,gpu ? 1 : 0)) }
+        }
+        guard code > 0 else { throw PIAsset.Issue("Whisper · chargement impossible. Vérifiez le .bin multilingue et la mémoire disponible.") }
+        return code == 2 ? "Whisper · Metal demandé" : "Whisper · CPU"
     }
     func append(_ data:Data) {
-        let stamp = ProcessInfo.processInfo.systemUptime
-        queue.async { [weak self] in
-            guard let self, ProcessInfo.processInfo.systemUptime-stamp < 1 else { return }
-            self.consume(data)
+        capture.async { [weak self] in
+            guard let self else { return }
+            let frame = data.withUnsafeBytes { Array($0.bindMemory(to:Int16.self)) }
+            guard let input = self.segmenter.receive(frame) else { return }
+            guard self.slots.wait(timeout:.now()) == .success else { self.report("Whisper saturé · phrase ignorée"); return }
+            let stamp = ProcessInfo.processInfo.systemUptime
+            Self.decode.async { [weak self] in
+                guard let self else { return }
+                defer { self.slots.signal() }
+                let begin = ProcessInfo.processInfo.systemUptime
+                guard begin-stamp < 4 else { self.report("Whisper · attente trop longue, phrase ignorée"); return }
+                var out = [CChar](repeating:0,count:2048)
+                let status = pi_speech(self.path,self.language,input,Int32(input.count),&out,2048)
+                let end = ProcessInfo.processInfo.systemUptime
+                if status != 0 { self.deliver("Whisper · échec \(status). Vérifiez le fichier .bin multilingue.",true); return }
+                guard end-stamp < 8 else { self.report("Whisper · résultat tardif ignoré"); return }
+                let text = String(cString:out).trimmingCharacters(in:.whitespacesAndNewlines)
+                self.report("Whisper · décodage \(Int((end-begin)*1000)) ms · attente \(Int((begin-stamp)*1000)) ms" + (text.isEmpty ? " · aucun mot" : ""))
+                if !text.isEmpty { self.deliver(text,false) }
+            }
         }
     }
-    private func consume(_ data:Data) {
-        let frame = data.withUnsafeBytes { Array($0.bindMemory(to:Int16.self)) }
-        guard !frame.isEmpty else { return }
-        let voiced = frame.reduce(0.0) { $0 + Double($1)*Double($1) } > Double(frame.count)*160000
-        if !active {
-            if !voiced { lead = Array((lead+frame).suffix(4000)); return }
-            samples = lead; lead = []; active = true
-        }
-        samples += frame
-        silence = voiced ? 0 : silence+frame.count
-        guard silence >= 11200 || samples.count >= 160000 else { return }
-        let input = samples
-        samples = []; active = false; silence = 0
-        guard input.count > 14500 else { return }
-        var out = [CChar](repeating:0,count:2048)
-        let status = pi_speech(path,language,input,Int32(input.count),&out,2048)
-        if status != 0 { deliver("Whisper · échec \(status). Vérifiez le fichier .bin multilingue.",true); return }
-        let text = String(cString:out).trimmingCharacters(in:.whitespacesAndNewlines)
-        if !text.isEmpty { deliver(text,false) }
-    }
-    deinit { queue.async { pi_release_voice() } }
+    deinit { Self.decode.async { pi_release_voice() } }
 }
