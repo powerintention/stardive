@@ -34,6 +34,7 @@ struct ContentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if session.localOnly && session.piPractice { Text("ESSAI VOCAL · aucun geste").foregroundStyle(.orange) }
+                    if let stamp = session.actStamp { ACTLive(stamp:stamp) }
                     ModelPickers()
                         .disabled(!session.canConfigure)
 

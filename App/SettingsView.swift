@@ -43,7 +43,13 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.7.4 · build 21").font(.caption)
+                    Text("Stardive PI 1.8.0 · build 22").font(.caption)
+                    NavigationLink("⏳ ACT TIME Live") {
+                        Form {
+                            ACTLive(stamp:nil)
+                            Text("En mode Local uniquement, dites « Pilote, ACT TIME Live ». Test possible en essai vocal sans iCTRL. Les minutes entières indiquent le temps restant dans la tranche, hors contraintes de votre agenda.")
+                        }.navigationTitle("PILOES")
+                    }
                     NavigationLink("Mémoire PI 1.5") { VideoBookView() }
                     Toggle("Local uniquement · 0 appel IA externe", isOn: $session.localOnly)
                     Text("Au prochain Talk, ce mode utilise Pilote et la voix locale choisie. Les modèles distants sont désactivés. Activez Interprétation souple pour choisir votre interprète local.").font(.footnote)

@@ -67,6 +67,7 @@ final class SessionController: ObservableObject {
     @Published var piPriority = UserDefaults.standard.bool(forKey:"piPriority") {
         didSet { UserDefaults.standard.set(piPriority,forKey:"piPriority") }
     }
+    @Published var actStamp:Date?
     @Published var piPractice = false
     private var rehearsing = false
     @Published var piRotation = UserDefaults.standard.integer(forKey:"piRotation") {
@@ -182,6 +183,7 @@ final class SessionController: ObservableObject {
             isStarting = false
         }
         problem = ""
+        actStamp = nil
         whisperStatus = ""
         piFeedback = ""
         pilotReport = ""
@@ -561,6 +563,16 @@ final class SessionController: ObservableObject {
                 intentTicket = ticket
                 piFeedback = ""
                 var decision = pilotWindow.receive(raw, now: now)
+                if strictLocal, case .command(let phrase) = decision, ACTMoment.matches(phrase) {
+                    let date = Date()
+                    actStamp = date
+                    pilotAccepted += 1
+                    pilotReport = "ACT · lecture locale"
+                    utterances.append(phrase)
+                    refreshPilot()
+                    show(.listening,"ACT TIME Live",heard:"")
+                    return
+                }
                 if strictLocal && pilotFlexible && piEngine != 0 {
                     var candidate: String?
                     let bare = decision == .ignored

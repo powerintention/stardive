@@ -246,7 +246,7 @@ public struct PilotWindow: Sendable {
             reset()
             return .sleep
         }
-        if local != nil || VideoSpeech.playback(text) != nil || aliases.contains(key) {
+        if ACTMoment.matches(text) || local != nil || VideoSpeech.playback(text) != nil || aliases.contains(key) {
             deadline = now + Double(seconds)
             return .command(text)
         }
