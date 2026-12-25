@@ -1,10 +1,15 @@
+import StardiveProtocol
 import SwiftUI
 import RunnerClient
+import AgentLoop
 
 struct PIConnectionView: View {
     @EnvironmentObject private var session: SessionController
     @State private var status = ""
     @State private var busy = false
+    @AppStorage("piSparse") private var sparse = false
+    @State private var trial: Task<Void,Never>?
+    @State private var report = ""
     var body: some View {
         Form {
             if session.localOnly {
@@ -39,6 +44,33 @@ struct PIConnectionView: View {
                 }.disabled(busy || !session.canConfigure)
                 Text(status)
             }
+            Section("Laboratoire · plein écran") {
+                Toggle("Lecture légère · Pilote local",isOn:$sparse).disabled(!session.canConfigure)
+                Text("Au prochain Talk local, évite l’image lors des premières lectures ordinaires. Les contrôles de stabilité et la vision peuvent encore en demander.")
+                Text("Essai séparé avec une capture locale et ses éléments. Choisissez une vidéo sans données privées et affichez les boutons. Aucune action, aucun envoi externe. Si iPadOS suspend Stardive, le test peut être retardé.")
+                if trial != nil {
+                    Button("Annuler") { trial?.cancel(); report = "Annulé" }
+                } else {
+                    Button("Comparer dans 5 s · lecture seule") {
+                        trial = Task { @MainActor in
+                            defer { trial = nil }
+                            guard let stored = SecretStore.get(.runner), let key = try? JSONDecoder().decode(RunnerCredentials.self,from:Data(stored.utf8)) else {
+                                report = "Appairage absent."; return
+                            }
+                            report = "Placez Safari ou YouTube au premier plan."
+                            let start = Date()
+                            do {
+                                try await Task.sleep(nanoseconds:5_000_000_000)
+                                guard session.canConfigure, Date().timeIntervalSince(start) < 7 else { report = "Essai expiré."; return }
+                                let screen = try await RunnerClient(credentials:key).observe(includeImage:true)
+                                try Task.checkCancellation()
+                                report = try VideoSpeech.trial(screen)
+                            } catch { report = Task.isCancelled ? "Annulé" : "Lecture impossible · vérifiez iCTRL." }
+                        }
+                    }.disabled(busy || !session.canConfigure)
+                }
+                Text(report)
+            }.onDisappear { trial?.cancel() }
             Section("Défilement local") {
                 Picker("Orientation",selection:$session.piRotation) {
                     Text("Standard").tag(0)

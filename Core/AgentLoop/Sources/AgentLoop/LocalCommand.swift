@@ -334,3 +334,27 @@ extension PIIntent {
         return matches.isEmpty ? nil : matches
     }
 }
+
+
+extension VideoSpeech {
+    // Diagnostic only. Preserve every candidate, including ambiguous matches.
+    static func projection(_ command: String, _ screen: Observation) -> Observation {
+        var copy = screen
+        copy.jpeg = nil
+        if let intent = playback(command) {
+            copy.elements = screen.elements.filter { $0.kind == "Button" && matches(intent, label: $0.label) }
+        }
+        return copy
+    }
+
+    public static func trial(_ screen: Observation) throws -> String {
+        let compact = projection("plein écran", screen)
+        let a = button("plein écran", on: screen)
+        let b = button("plein écran", on: compact)
+        let full = try JSONEncoder().encode(screen.elements).count
+        let small = try JSONEncoder().encode(compact.elements).count
+        let verdict = a != b ? "Divergence" : a != nil ? "Même cible · effet non testé" :
+            targetIssue("plein écran", on: screen) ?? "Aucune cible"
+        return "\(verdict)\nÉléments JSON · \(full) → \(small) octets. JPEG séparé · \(screen.jpeg?.count ?? 0) octets. \(compact.elements.count) candidat(s)."
+    }
+}

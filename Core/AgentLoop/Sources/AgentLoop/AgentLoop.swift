@@ -973,7 +973,8 @@ public actor AgentLoop {
             // a second) is no older than one made now would be.
             return glance.seen
         }
-        return try await onPhone { try await self.phone.observe(includeImage: true) }
+        let image = model != nil || !config.videoMode || !config.piSparse
+        return try await onPhone { try await self.phone.observe(includeImage: image) }
     }
 
     /// Takes the glance, if there is one, waiting for it to finish so that two requests to the
@@ -986,7 +987,7 @@ public actor AgentLoop {
 
     private func takeGlance() async throws -> (seen: Observation, finishedAt: Date) {
         defer { isGlancing = false }
-        let seen = try await phone.observe(includeImage: true)
+        let seen = try await phone.observe(includeImage: model != nil || !config.videoMode || !config.piSparse)
         return (seen, clock.now())
     }
 }
