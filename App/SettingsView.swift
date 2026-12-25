@@ -43,7 +43,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.8.12 · build 34").font(.caption)
+                    Text("Stardive PI 1.8.13 · build 35").font(.caption)
                     NavigationLink("⏳ ACT TIME Live") {
                         Form {
                             ACTLive(stamp:nil)

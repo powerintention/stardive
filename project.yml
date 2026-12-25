@@ -22,8 +22,8 @@ settings:
   base:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.8.12"
-    CURRENT_PROJECT_VERSION: "34"
+    MARKETING_VERSION: "1.8.13"
+    CURRENT_PROJECT_VERSION: "35"
 targets:
   Stardive:
     type: application

@@ -547,7 +547,7 @@ public actor AgentLoop {
             if let plan = config.piPlan, let goal = PINavigator.goal(assignment.spoken) {
                 let start = clock.now()
                 var detected = false
-                defer { config.piReceipt?(goal,start,detected,turn.metrics.actions,turn.metrics.modelCalls) }
+                defer { config.piReceipt?(goal,start,detected,turn.metrics.actions,turn.metrics.modelCalls,app) }
                 let cap = max(1,min(20,config.piBudget))
                 let seconds = Double(max(10,min(300,config.piSeconds)))
                 var visited = Set<[String]>()

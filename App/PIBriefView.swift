@@ -52,6 +52,7 @@ struct PIBriefView:View {
                 }
             }
             if let b = session.piBrief {
+                PIFeedbackView(brief:b).id(b.id)
                 Section("Mission active") {
                     Text(b.path.joined(separator:" → "))
                     Text(b.target)
@@ -62,7 +63,7 @@ struct PIBriefView:View {
                         Text("\(r.engine) · \(r.gestures) geste(s) · \(r.calls) appel(s)")
                         Button("Exporter le dernier bilan") { share(r,"PILOES-bilan") }
                     }
-                    Text("Le bilan associe toute mission du même texte normalisé pendant Talk. Les exports contiennent le chemin et la cible en clair.")
+                    Text("Le bilan correspond au dernier contrôle autonome ou à une mission du même texte normalisé pendant Talk. Les exports contiennent le chemin et la cible en clair.")
                     Button("Décharger") { session.piReceipt = nil; session.piBrief = nil; status = "" }
                 }
             }

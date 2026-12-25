@@ -249,9 +249,9 @@ final class SessionController: ObservableObject {
                 config.piMinimum = pilotThreshold
                 if let brief = piBrief {
                     let engine = piPocket == nil ? "GGUF" : "PocketPal"
-                    config.piReceipt = { [weak self] goal,date,seen,gestures,calls in
+                    config.piReceipt = { [weak self] goal,date,seen,gestures,calls,host in
                         guard PINavigator.goal("mission trouve "+brief.target) == goal else { return }
-                        let result = PIReceipt(brief,date:date,seen:seen,gestures:gestures,calls:calls,engine:engine)
+                        let result = PIReceipt(brief,date:date,seen:seen,gestures:gestures,calls:calls,engine:engine,host:host)
                         Task { @MainActor [weak self] in
                             if self?.piBrief == brief { self?.piReceipt = result }
                         }
