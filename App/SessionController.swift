@@ -10,6 +10,7 @@ import StardiveProtocol
 /// One voice session: microphone and speech in, actions on the phone, Dynamic Island out.
 @MainActor
 final class SessionController: ObservableObject {
+    @Published var piPocket: (api:PIPocket,id:String)? = nil
     typealias Phase = StardiveActivityAttributes.Phase
 
     enum Failure: Error, CustomStringConvertible {
@@ -244,13 +245,18 @@ final class SessionController: ObservableObject {
                 config.piSeconds = defaults.object(forKey:"piDuration") as? Int ?? 90
                 config.piNavigate = defaults.bool(forKey:"piNav")
                 config.piMinimum = pilotThreshold
-                let path = try PIAsset.location(PIAsset.selected("GGUF")).path
+                if let connection = piPocket {
+                    config.piPlan = { prompt in try await connection.api.decide(prompt,modelID:connection.id) }
+                } else if defaults.bool(forKey:"piNeedsPocket") {
+                    config.piPlan = { _ in throw PIAsset.Issue("Reconnectez PocketPal dans Diagnostic ou choisissez le GGUF intégré.") }
+                } else if let path = try? PIAsset.location(PIAsset.selected("GGUF")).path {
                 config.piPlan = { prompt in
                     try await Task.detached {
                         var buffer = [CChar](repeating:0,count:64)
                         guard pi_plan(path,prompt,&buffer,64) == 0 else { throw PIAsset.Issue("Mission · échec GGUF local.") }
                         return String(cString:buffer)
                     }.value
+                }
                 }
             }
             config.piSearchLimit = strictLocal && UserDefaults.standard.bool(forKey:"piFind") ? (UserDefaults.standard.object(forKey:"piFindCap") as? Int ?? 4) : 0
