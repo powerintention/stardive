@@ -49,6 +49,54 @@ final class PIGuideTests:XCTestCase {
         XCTAssertEqual(h.phone.performed.values,[.tap(element:1),.tap(element:2)])
         XCTAssertEqual(h.model.requests.count,0)
     }
+    func testTwelveTurnsInOneSession() async {
+        let start = screen("Lecture"), stop = screen("Pause")
+        let h = Harness(screen:start) { $0.videoMode = true; $0.piGuide = true }
+        for i in 1...12 {
+            let after = i % 2 == 1 ? stop : start
+            h.phone.react { _ in after }
+            await h.say(i % 2 == 1 ? "play" : "pause")
+            await h.backToListening(i)
+            XCTAssertEqual(h.phone.performed.values.count,i)
+        }
+        XCTAssertEqual(h.model.requests.count,0)
+    }
+    func testRevealThenPlay() async {
+        let h = Harness(screen:screen("Show controls")) { $0.videoMode = true; $0.piGuide = true }
+        let start = screen("Lecture"), stop = screen("Pause")
+        let tally = Log<Action>()
+        h.phone.react { action in
+            tally.append(action)
+            return tally.count == 1 ? start : stop
+        }
+        await h.say("play")
+        await h.backToListening()
+        XCTAssertEqual(h.phone.performed.values.count,2)
+    }
+    func testSixPagesWithProgress() async {
+        let h = Harness(screen:screen("Page initiale")) { $0.videoMode = true; $0.piGuide = true }
+        let frames = (1...6).map { screen("Page " + String($0)) }
+        let tally = Log<Action>()
+        h.phone.react { action in
+            tally.append(action)
+            return frames[min(5,tally.count-1)]
+        }
+        await h.say("descends six fois")
+        await h.backToListening()
+        XCTAssertEqual(h.phone.performed.values,Array(repeating:Action.swipe(.up),count:6))
+    }
+    func testStopOnUnchangedPage() async {
+        let h = Harness(screen:screen("Page finale")) { $0.videoMode = true; $0.piGuide = true }
+        await h.say("descends six fois")
+        await h.backToListening()
+        XCTAssertEqual(h.phone.performed.values.count,1)
+    }
+    func testNoControlDoesNotTapVideo() async {
+        let h = Harness(screen:screen("Film")) { $0.videoMode = true; $0.piGuide = true }
+        await h.say("play")
+        await h.backToListening()
+        XCTAssertEqual(h.phone.performed.values.count,0)
+    }
     func testNoRepeatedGesture() async {
         let h = Harness(screen:screen("Lecture")) { $0.videoMode = true; $0.piGuide = true }
         await h.say("mode cinéma")

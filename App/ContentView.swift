@@ -55,6 +55,7 @@ struct ContentView: View {
                     }
                     if !session.whisperStatus.isEmpty { Text(session.whisperStatus).font(.footnote) }
                     if !session.piFeedback.isEmpty { Text(session.piFeedback).font(.callout) }
+                    if !session.pilotStats.isEmpty { Text(session.pilotStats).font(.footnote).foregroundStyle(.secondary) }
                     if !session.pilotReport.isEmpty {
                         Text(session.pilotReport).font(.callout).fixedSize(horizontal: false, vertical: true)
                     }

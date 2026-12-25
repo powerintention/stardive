@@ -515,16 +515,20 @@ public actor AgentLoop {
         }
         let began = clock.now()
         var screen = try await guideRead(base)
-        var reveals = 0
+        var revealed = false
         for step in plan {
             var sent = false
             var complete = false
-            for attempt in 0...8 {
+            var checks = 0
+            for attempt in 0...11 {
                 try Task.checkCancellation()
                 guard try owns(turn), clock.now().timeIntervalSince(began) < 35 else {
                     throw TaskFailure.phone("Pilote · délai de mission atteint.")
                 }
                 if step == .up || step == .down {
+                    guard clock.now().timeIntervalSince(screen.capturedAt) < 3 else {
+                        throw TaskFailure.phone("Défilement · observation trop ancienne.")
+                    }
                     let before = screen.elements
                     _ = try await guideBatch(piSwipe(up:step == .down),"",on:screen,turn:&turn)
                     try await clock.sleep(seconds:0.55)
@@ -541,11 +545,15 @@ public actor AgentLoop {
                     break
                 }
                 var goal = step
-                if state == .missing && step != .skip && step != .reveal && reveals < 2 && !sent {
+                if state == .missing && step != .skip && step != .reveal && !revealed && !sent {
                     goal = .reveal
                 }
                 if !sent, case .tap(let index) = goal.decide(screen), let hit = screen.elements.first(where:{$0.index == index}) {
                     let fresh = try await guideRead(base,image:true)
+                    guard goal == step || step.decide(fresh) == .missing else {
+                        screen = fresh
+                        continue
+                    }
                     guard try owns(turn), clock.now().timeIntervalSince(began) < 35,
                           case .tap(let next) = goal.decide(fresh),
                           let target = fresh.elements.first(where:{$0.index == next}),
@@ -553,10 +561,12 @@ public actor AgentLoop {
                         throw TaskFailure.phone("Pilote · cible modifiée avant le geste.")
                     }
                     _ = try await guideBatch(.tap(element:next),"",on:fresh,turn:&turn)
-                    if goal == .reveal { reveals += 1 }
+                    if goal == .reveal { revealed = true }
                     if goal == step { sent = true }
-                    else { reveals = 2 }
-                } else if attempt >= (step == .skip && !sent ? 8 : 2) { break }
+                } else {
+                    if sent { checks += 1 }
+                    if checks >= 3 || (!sent && attempt >= (step == .skip ? 8 : 2)) { break }
+                }
                 try await clock.sleep(seconds:step == .skip && !sent ? 1.1 : 0.4)
                 screen = try await guideRead(base)
             }

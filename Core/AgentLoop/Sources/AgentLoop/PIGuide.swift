@@ -93,10 +93,14 @@ enum PIGuide: Equatable {
 }
 
 struct PIPointer {
+    private static func canonical(_ text:String) -> String {
+        text.lowercased().folding(options:.diacriticInsensitive,locale:nil)
+            .split(whereSeparator:{ !$0.isLetter && !$0.isNumber }).joined(separator:" ")
+    }
     let kind:String
     let label:String
     init?(_ raw:String) {
-        let key = LocalCommand.normalised(raw,keepDis:true)
+        let key = Self.canonical(raw)
         let prefixes = ["appui long sur le lien ","appuie longuement sur le lien ","double clic sur le texte ","double clique sur le texte ","clique sur le lien "]
         guard let prefix = prefixes.first(where:{ key.hasPrefix($0) }) else { return nil }
         label = String(key.dropFirst(prefix.count))
@@ -106,7 +110,7 @@ struct PIPointer {
     func target(_ s:Observation) -> ScreenElement? {
         guard s.appBundleID.lowercased() == "com.apple.mobilesafari", !s.keyboardVisible else { return nil }
         let matches = s.elements.filter { $0.kind == (kind == "double" ? "StaticText" : "Link") &&
-            LocalCommand.normalised($0.label,keepDis:true) == label }
+            Self.canonical($0.label) == label }
         guard matches.count == 1, let e = matches.first, PICinema.valid(e,in:s),
               e.width >= 12, e.height >= 8,
               !s.elements.contains(where:{ other in

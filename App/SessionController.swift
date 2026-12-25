@@ -138,6 +138,8 @@ final class SessionController: ObservableObject {
     @Published private(set) var label = "Idle"
     @Published private(set) var heard = ""
     @Published private(set) var pilotReport = ""
+    @Published private(set) var pilotStats = ""
+    private var pilotTotals = (turns:0, actions:0, failed:0)
     @Published private(set) var filteredCount = 0
     @Published private(set) var pilotAccepted = 0
     @Published private(set) var utterances: [String] = []
@@ -197,6 +199,8 @@ final class SessionController: ObservableObject {
         pilotReport = ""
         filteredCount = 0
         pilotAccepted = 0
+        pilotStats = ""
+        pilotTotals = (0,0,0)
         utterances = []
         lastTask = nil
         sessionPromptTokens = 0
@@ -570,7 +574,9 @@ final class SessionController: ObservableObject {
         work.append(Task { [weak self] in
             for await metrics in loop.metrics {
                 guard !Task.isCancelled else { break }
+                guard self?.loop === loop else { break }
                 self?.lastTask = metrics
+                self?.recordPilotMetrics(metrics)
                 let result: String
                 switch metrics.outcome {
                 case .failed(let reason): result = reason
@@ -789,6 +795,14 @@ final class SessionController: ObservableObject {
     var recentTaps: [String] { log.recentTaps }
 
     func clearTaps() { log.clearTaps() }
+
+    private func recordPilotMetrics(_ metrics:TaskMetrics) {
+        guard strictLocal else { return }
+        pilotTotals.turns += 1
+        pilotTotals.actions += metrics.actions
+        if case .failed = metrics.outcome { pilotTotals.failed += 1 }
+        pilotStats = "Missions mesurées · \(pilotTotals.turns) · gestes \(pilotTotals.actions) · échecs \(pilotTotals.failed) · dernier tour \(Int(metrics.totalTime * 1000)) ms"
+    }
 
     private func addUsage(_ metrics: TaskMetrics) {
         sessionPromptTokens += metrics.modelTimings.reduce(0) { $0 + $1.promptTokens }
