@@ -1,0 +1,37 @@
+name: PI runtime tests
+on:
+  push:
+    branches: [pi/bench-18]
+permissions:
+  contents: read
+jobs:
+  cpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile native bridge
+        run: |
+          sed -e 's/ -DCMAKE_SYSTEM_NAME=iOS .* -DCMAKE_BUILD_TYPE=Release/ -DCMAKE_BUILD_TYPE=Release/' -e 's/-DGGML_METAL=ON/-DGGML_METAL=OFF/' -e 's/-DGGML_ACCELERATE=ON/-DGGML_ACCELERATE=OFF/' -e 's/-DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod/-DGGML_CCACHE=OFF/' -e '/^xcrun libtool/,$d' tools/pi-build.sh > "$RUNNER_TEMP/cpu.sh"
+          bash "$RUNNER_TEMP/cpu.sh"
+          L="$RUNNER_TEMP/llama.cpp"
+          W="$RUNNER_TEMP/whisper.cpp"
+          g++ -std=c++17 -IApp -I"$L/include" -I"$L/ggml/include" -I"$L/tools/mtmd" -I"$W/include" App/PINative.cpp tools/pi-test.cpp -Wl,--start-group $(find "$L/out" -name 'lib*.a') -Wl,--end-group -ldl -lpthread -o probe
+      - name: Whisper JFK
+        run: |
+          curl -fLsS --retry 3 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true' -o tiny.bin
+          echo 'be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21  tiny.bin' | sha256sum -c
+          python3 -c 'import sys,wave;w=wave.open(sys.argv[1]);assert (w.getframerate(),w.getnchannels(),w.getsampwidth())==(16000,1,2);sys.stdout.buffer.write(w.readframes(w.getnframes()))' "$RUNNER_TEMP/whisper.cpp/samples/jfk.wav" > audio.raw
+          ./probe < audio.raw
+      - name: Qwen French intent
+        if: always() && !cancelled()
+        run: |
+          url=Qwen/Qwen2.5-0.5B-Instruct-GGUF
+          file=qwen2.5-0.5b-instruct-q4_k_m.gguf
+          curl -fsSL --retry 3 "https://huggingface.co/api/models/$url?blobs=true" > meta
+          hash=$(jq -er --arg file "$file" '.siblings[]|select(.rfilename==$file)|.lfs.sha256' meta)
+          curl -fLsS --retry 3 "https://huggingface.co/$url/resolve/$(jq -er .sha meta)/$file?download=true" -o test.gguf
+          echo "$hash  test.gguf" | sha256sum -c
+          ./probe qwen
