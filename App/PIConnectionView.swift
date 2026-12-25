@@ -7,6 +7,7 @@ struct PIConnectionView: View {
     @EnvironmentObject private var session: SessionController
     @State private var status = ""
     @State private var busy = false
+    @AppStorage("piCinema") private var cinema = false
     @AppStorage("piSparse") private var sparse = false
     @State private var trial: Task<Void,Never>?
     @State private var report = ""
@@ -43,6 +44,10 @@ struct PIConnectionView: View {
                     }
                 }.disabled(busy || !session.canConfigure)
                 Text(status)
+            }
+            Section("Mission cinéma · Safari et YouTube") {
+                Toggle("Enchaîner et vérifier en local",isOn:$cinema).disabled(!session.canConfigure)
+                Text("Au prochain Talk en Local uniquement, affichez les commandes d’un seul lecteur. Dites « Pilote, pause puis plein écran » ou « Pilote, lecture puis plein écran ». Deux gestes maximum. Vérification des libellés sans image après chaque appui. Si les commandes disparaissent, réaffichez-les et répétez la demande.")
             }
             PISignalLab().disabled(busy || trial != nil || !session.canConfigure)
             Section("Laboratoire · plein écran") {

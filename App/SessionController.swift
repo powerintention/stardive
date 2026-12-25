@@ -238,6 +238,7 @@ final class SessionController: ObservableObject {
             pilotWindow = PilotWindow(seconds: strictLocal ? pilotSeconds : 0, aliases: aliases, flexible: strictLocal && pilotFlexible)
             refreshPilot()
             config.piRotation = piRotation
+            config.piCinema = strictLocal && UserDefaults.standard.bool(forKey:"piCinema")
             config.piSparse = strictLocal && UserDefaults.standard.bool(forKey:"piSparse")
             config.videoMode = filteringVideo
             if filteringVideo { config.startsWhileSpeaking = false }

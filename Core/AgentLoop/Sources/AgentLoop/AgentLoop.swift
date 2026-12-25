@@ -544,6 +544,45 @@ public actor AgentLoop {
             if book.rules.contains(where: { $0.phrase == LocalCommand.normalised(key) }) {
                 throw TaskFailure.phone("Règle inactive ou autre application. Vérifiez Mémoire PI.")
             }
+            if config.piCinema, let playing = PICinema.goal(key) {
+                let began = clock.now()
+                var seen = try await onPhone { try await self.phone.observe(includeImage:false) }
+                var changedPlayback = false
+                var changedSize = false
+                for pass in 0...2 {
+                    try Task.checkCancellation()
+                    guard try owns(turn), seen.appBundleID.lowercased() == app,
+                          clock.now().timeIntervalSince(began) < 10 else {
+                        throw TaskFailure.phone("Mission interrompue · contexte modifié ou délai dépassé.")
+                    }
+                    switch PICinema.next(seen,playing:playing) {
+                    case .complete:
+                        let done = ReplyEvents()
+                        done.add(.action(.done(summary:"Cinéma · lecture et plein écran vérifiés par les commandes du lecteur.")))
+                        done.end(.success(()))
+                        return try await carryOut(done,decidedFrom:seen,askedWhileHearing:nil,turn:&turn)
+                    case .uncertain:
+                        throw TaskFailure.phone("Cinéma · état non vérifiable. Affichez les commandes d’un seul lecteur.")
+                    case .tap(let index):
+                        let size = VideoSpeech.button("plein écran",on:seen)?.index == index
+                        let action = Action.tap(element:index)
+                        guard pass < 2, !changedSize, size || !changedPlayback,
+                              RiskGate.risk(of:action,in:seen) == nil else {
+                            throw TaskFailure.phone("Cinéma · effet non confirmé. Aucun nouvel appui.")
+                        }
+                        if size { changedSize = true } else { changedPlayback = true }
+                        let batch = ReplyEvents()
+                        batch.add(.action(action))
+                        batch.end(.success(()))
+                        _ = try await carryOut(batch,decidedFrom:seen,askedWhileHearing:nil,turn:&turn)
+                        guard turn.metrics.actions == pass+1 else { throw TaskFailure.phone("Cinéma · cible modifiée.") }
+                        try await clock.sleep(seconds:0.35)
+                        guard try owns(turn) else { throw CancellationError() }
+                        seen = try await onPhone { try await self.phone.observe(includeImage:false) }
+                    }
+                }
+                throw TaskFailure.phone("Cinéma · fin du budget.")
+            }
         }
         if config.videoMode, !early, turn.metrics.actions == 0, turn.metrics.modelCalls == 0,
            VideoSpeech.playback(assignment.spoken) != nil {
