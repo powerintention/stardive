@@ -13,6 +13,38 @@ struct PIConnectionView: View {
     @AppStorage("piSparse") private var sparse = false
     @State private var trial: Task<Void,Never>?
     @State private var report = ""
+    @MainActor private func probe(_ name: String, _ operation: () async throws -> String) async {
+        guard session.canConfigure, !Task.isCancelled else { return }
+        let previous = report
+        report = previous + "\n\(name) en cours…"
+        let start = ProcessInfo.processInfo.systemUptime
+        let result: String
+        do { result = try await operation() }
+        catch { result = "Échec · " + RunnerClient.diagnosticError(error) }
+        guard !Task.isCancelled else { return }
+        let ms = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
+        report = previous + "\n\(name) · \(ms) ms · " + result
+    }
+
+    @MainActor private func isolate(_ key: RunnerCredentials) async {
+        report = "Lecture seule · mesures successives"
+        await probe("device_info") { try await RunnerClient(credentials:key).diagnosticDevice() }
+        await probe("Éléments seuls") {
+            let frame = try await RunnerClient(credentials:key).observe(includeImage:false)
+            return "\(frame.elements.count) éléments · \(frame.width)×\(frame.height) pt"
+        }
+        await probe("JPEG seul") { try await RunnerClient(credentials:key).diagnosticJPEG() }
+        var summary: (() throws -> String)?
+        await probe("Observation combinée") {
+            let frame = try await RunnerClient(credentials:key).observe(includeImage:true)
+            summary = { try VideoSpeech.trial(frame) }
+            return "\(frame.elements.count) éléments · \(frame.jpeg?.count ?? 0) octets"
+        }
+        guard !Task.isCancelled else { return }
+        if let summary { await probe("Rapport") { try summary() } }
+        else { report += "\nRapport combiné indisponible" }
+    }
+
     var body: some View {
         Form {
             if session.localOnly {
@@ -44,7 +76,7 @@ struct PIConnectionView: View {
                             } catch { status = "Service accessible · device_info en échec. \(error.localizedDescription)" }
                         } catch { status = "Service inaccessible. Relancez iCTRLUITests-Runner et réessayez." }
                     }
-                }.disabled(busy || !session.canConfigure)
+                }.disabled(busy || trial != nil || !session.canConfigure)
                 Text(status)
             }
             NavigationLink("Master · missions PILOES") { PIBriefView() }.disabled(!session.canConfigure)
@@ -66,6 +98,21 @@ struct PIConnectionView: View {
                 if trial != nil {
                     Button("Annuler") { trial?.cancel(); report = "Annulé" }
                 } else {
+                    Text("Diagnostic détaillé · deux captures locales successives. Masquez vos données privées. Seuls les compteurs et les erreurs sont affichés.")
+                    Button("Isoler la lecture · dans 5 s") {
+                        trial = Task { @MainActor in
+                            defer { trial = nil }
+                            guard let stored = SecretStore.get(.runner), let key = try? JSONDecoder().decode(RunnerCredentials.self,from:Data(stored.utf8)) else {
+                                report = "Appairage absent."; return
+                            }
+                            report = "Diagnostic dans 5 s · gardez le même écran."
+                            let start = ProcessInfo.processInfo.systemUptime
+                            do { try await Task.sleep(nanoseconds:5_000_000_000) } catch { return }
+                            guard !Task.isCancelled else { return }
+                            guard session.canConfigure, ProcessInfo.processInfo.systemUptime - start < 7 else { report = "Essai expiré."; return }
+                            await isolate(key)
+                        }
+                    }.disabled(busy || !session.canConfigure)
                     Button("Comparer dans 5 s · lecture seule") {
                         trial = Task { @MainActor in
                             defer { trial = nil }
@@ -80,11 +127,11 @@ struct PIConnectionView: View {
                                 let screen = try await RunnerClient(credentials:key).observe(includeImage:true)
                                 try Task.checkCancellation()
                                 report = try VideoSpeech.trial(screen)
-                            } catch { report = Task.isCancelled ? "Annulé" : "Lecture impossible · vérifiez iCTRL." }
+                            } catch { report = Task.isCancelled ? "Annulé" : "Lecture impossible · " + RunnerClient.diagnosticError(error) }
                         }
                     }.disabled(busy || !session.canConfigure)
                 }
-                Text(report)
+                Text(report).textSelection(.enabled)
             }.onDisappear { trial?.cancel() }
             Section("Défilement local") {
                 Picker("Orientation",selection:$session.piRotation) {

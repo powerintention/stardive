@@ -1,7 +1,7 @@
 name: PI on-device runtimes
 on:
   push:
-    branches: [pi/native-170]
+    branches: [pi/native-170, pi/diagnostic-37]
 permissions:
   contents: read
 jobs:

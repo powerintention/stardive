@@ -31,7 +31,7 @@ extension RunnerClient: PhoneControl {
         // After rotation those can disagree with the live accessibility tree.
         if let width = image?.width, let height = image?.height,
            width != screen.width || height != screen.height {
-            throw RunnerError.invalidResponse("Screen and runner dimensions disagree. Return to the previous orientation or restart iCTRL.")
+            throw RunnerError.invalidResponse(Self.sizeConflict(width, height, screen.width, screen.height))
         }
         return Observation(
             jpeg: image?.jpeg, width: screen.width, height: screen.height,
@@ -91,8 +91,12 @@ extension RunnerClient: PhoneControl {
         return UInt64(min(seconds, 86_400) * 1_000_000_000)
     }
 
+    func screenshotReply() async throws -> [String: JSONValue] {
+        try await call("screenshot", ["format": "jpeg", "scale": 1, "quality": 0.5])
+    }
+
     private func screenshot() async throws -> (jpeg: Data, width: Double?, height: Double?) {
-        let shot = try await call("screenshot", ["format": "jpeg", "scale": 1, "quality": 0.5])
+        let shot = try await screenshotReply()
         guard let encoded = shot["data"]?.stringValue, let jpeg = Data(base64Encoded: encoded) else {
             throw RunnerError.invalidResponse("screenshot returned no base64 image data")
         }
