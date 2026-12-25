@@ -544,6 +544,39 @@ public actor AgentLoop {
             if book.rules.contains(where: { $0.phrase == LocalCommand.normalised(key) }) {
                 throw TaskFailure.phone("Règle inactive ou autre application. Vérifiez Mémoire PI.")
             }
+            if config.piSearchLimit > 0, var find = PIFind(assignment.spoken) {
+                let began = clock.now()
+                let cap = min(8,config.piSearchLimit)
+                for pass in 0...cap {
+                    try Task.checkCancellation()
+                    guard try owns(turn) else { throw CancellationError() }
+                    let current = try await onPhone { try await self.phone.observe(includeImage:false) }
+                    try Task.checkCancellation()
+                    guard try owns(turn), clock.now().timeIntervalSince(began) < 20 else {
+                        throw TaskFailure.phone("Recherche interrompue · délai dépassé.")
+                    }
+                    switch find.inspect(current, initial:observation) {
+                    case .found:
+                        let done = ReplyEvents()
+                        done.add(.action(.done(summary:"Texte détecté après \(pass) défilement(s).")))
+                        done.end(.success(()))
+                        return try await carryOut(done,decidedFrom:current,askedWhileHearing:nil,turn:&turn)
+                    case .repeated: throw TaskFailure.phone("Recherche arrêtée · contenu déjà vu.")
+                    case .blocked: throw TaskFailure.phone("Recherche arrêtée · écran incompatible, modifié ou illisible.")
+                    case .scroll:
+                        guard pass < cap else { throw TaskFailure.phone("Texte non détecté dans la limite de \(cap) gestes.") }
+                        let move = piSwipe(up:find.down)
+                        guard RiskGate.risk(of:move,in:current) == nil else { throw TaskFailure.phone("Défilement indisponible.") }
+                        let batch = ReplyEvents()
+                        batch.add(.action(move))
+                        batch.end(.success(()))
+                        _ = try await carryOut(batch,decidedFrom:current,askedWhileHearing:nil,turn:&turn)
+                        guard turn.metrics.actions == pass+1 else { throw TaskFailure.phone("Défilement interrompu.") }
+                        try await clock.sleep(seconds:0.45)
+                    }
+                }
+                throw TaskFailure.phone("Fin de recherche.")
+            }
             if config.piCinema, let playing = PICinema.goal(key) {
                 let began = clock.now()
                 var seen = try await onPhone { try await self.phone.observe(includeImage:false) }

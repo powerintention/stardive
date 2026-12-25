@@ -238,6 +238,7 @@ final class SessionController: ObservableObject {
             pilotWindow = PilotWindow(seconds: strictLocal ? pilotSeconds : 0, aliases: aliases, flexible: strictLocal && pilotFlexible)
             refreshPilot()
             config.piRotation = piRotation
+            config.piSearchLimit = strictLocal && UserDefaults.standard.bool(forKey:"piFind") ? (UserDefaults.standard.object(forKey:"piFindCap") as? Int ?? 4) : 0
             config.piCinema = strictLocal && UserDefaults.standard.bool(forKey:"piCinema")
             config.piSparse = strictLocal && UserDefaults.standard.bool(forKey:"piSparse")
             config.videoMode = filteringVideo
@@ -604,7 +605,7 @@ final class SessionController: ObservableObject {
                     let bare = decision == .ignored
                     if case .command(let phrase) = decision { candidate = phrase }
                     if bare && now < pilotWindow.deadline { candidate = raw }
-                    if let phrase = candidate, pilotWindow.needsModel(phrase) {
+                    if let phrase = candidate, pilotWindow.needsModel(phrase), PIFind(phrase) == nil {
                         pilotReport = ""
                         do {
                             let scores: [String:Double]

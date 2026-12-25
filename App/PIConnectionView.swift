@@ -8,6 +8,8 @@ struct PIConnectionView: View {
     @State private var status = ""
     @State private var busy = false
     @AppStorage("piCinema") private var cinema = false
+    @AppStorage("piFind") private var find = false
+    @AppStorage("piFindCap") private var cap = 4
     @AppStorage("piSparse") private var sparse = false
     @State private var trial: Task<Void,Never>?
     @State private var report = ""
@@ -45,6 +47,11 @@ struct PIConnectionView: View {
                 }.disabled(busy || !session.canConfigure)
                 Text(status)
             }
+            Section("Recherche locale · texte à l’écran") {
+                Toggle("Chercher par défilement",isOn:$find)
+                Stepper("Limite · \(cap) gestes",value:$cap,in:1...8)
+                Text("En Local uniquement, dites « Pilote, cherche plus bas ACT TIME » ou « Pilote, cherche plus haut budget ». Safari, YouTube, Notes, Fichiers et Notion. Recherche parmi les libellés accessibles, sans ouvrir de résultat. Arrêt si une vue se répète. Vérifiez le sens du défilement avant usage.")
+            }.disabled(!session.canConfigure)
             Section("Mission cinéma · Safari et YouTube") {
                 Toggle("Enchaîner et vérifier en local",isOn:$cinema).disabled(!session.canConfigure)
                 Text("Au prochain Talk en Local uniquement, affichez les commandes d’un seul lecteur. Dites « Pilote, pause puis plein écran » ou « Pilote, lecture puis plein écran ». Deux gestes maximum. Vérification des libellés sans image après chaque appui. Si les commandes disparaissent, réaffichez-les et répétez la demande.")
