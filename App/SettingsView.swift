@@ -43,7 +43,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.7.2 · build 19").font(.caption)
+                    Text("Stardive PI 1.7.3 · build 20").font(.caption)
                     NavigationLink("Mémoire PI 1.5") { VideoBookView() }
                     Toggle("Local uniquement · 0 appel IA externe", isOn: $session.localOnly)
                     Text("Au prochain Talk, ce mode utilise Pilote et la voix locale choisie. Les modèles distants sont désactivés. Activez Interprétation souple pour choisir votre interprète local.").font(.footnote)
@@ -59,6 +59,9 @@ struct SettingsView: View {
                                 }
                                 PIAssetPicker(kind:"Whisper")
                                 PIWhisperControls()
+                                if ["fr","es","en"].contains(session.piVoice) {
+                                    PIVoiceComparison(language:session.piVoice)
+                                }
                             }.navigationTitle("Voix locale")
                         }.disabled(!session.canConfigure)
                     }

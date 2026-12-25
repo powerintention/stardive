@@ -145,7 +145,7 @@ struct PIAssetPicker: View {
 
 final class PIWhisper: @unchecked Sendable {
     private let capture = DispatchQueue(label:"pi.capture",qos:.userInitiated)
-    private static let decode = DispatchQueue(label:"pi.decode",qos:.userInitiated)
+    static let decode = DispatchQueue(label:"pi.decode",qos:.userInitiated)
     private let slots = DispatchSemaphore(value:3)
     private let path:String
     private let language:String
