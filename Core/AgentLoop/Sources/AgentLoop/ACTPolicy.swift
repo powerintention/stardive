@@ -55,3 +55,18 @@ public struct ACTPlan: Codable, Sendable {
     }
     enum Issue:Error { case invalid }
 }
+
+public struct ACTAttempt:Codable,Sendable {
+    public let slot:Int
+    public let rule:ACTRule
+    public let key:String
+    public init(slot:Int,rule:ACTRule,key:String) {
+        self.slot=slot; self.rule=rule; self.key=key
+    }
+    public func revised(_ current:ACTRule,success:Bool) -> ACTRule {
+        guard !success, current == rule else { return current }
+        var copy=current
+        copy.permission=0
+        return copy
+    }
+}

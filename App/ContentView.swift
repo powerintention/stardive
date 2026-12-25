@@ -37,7 +37,8 @@ struct ContentView: View {
                     if session.localOnly && session.actOnly && !session.piPractice {
                         Text("ACT seul · sans iCTRL · seules les missions autorisées sont exécutées").foregroundStyle(.teal)
                     }
-                    if let stamp = session.actStamp { ACTLive(stamp:stamp); ACTMissionStatus(model:session.actMission) }
+                    if let stamp = session.actStamp { ACTLive(stamp:stamp) }
+                    if session.localOnly { ACTMissionStatus(model:session.actMission) }
                     ModelPickers()
                         .disabled(!session.canConfigure)
 

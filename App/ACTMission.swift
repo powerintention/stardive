@@ -6,7 +6,24 @@ import UniformTypeIdentifiers
 @MainActor final class ACTMission: ObservableObject {
     @Published var note = ""
     @Published var pending:ACTRule?
-    @Published var until:Date?
+    @Published var until:Date? = UserDefaults.standard.object(forKey:"act.timer") as? Date {
+        didSet { UserDefaults.standard.set(until,forKey:"act.timer") }
+    }
+    @Published var attempt:ACTAttempt? = UserDefaults.standard.data(forKey:"act.last").flatMap { try? JSONDecoder().decode(ACTAttempt.self,from:$0) } {
+        didSet {
+            if let attempt { UserDefaults.standard.set(try? JSONEncoder().encode(attempt),forKey:"act.last") }
+            else { UserDefaults.standard.removeObject(forKey:"act.last") }
+        }
+    }
+    func feedback(_ success:Bool) {
+        guard let a=attempt else { return }
+        let current=Self.read(a.slot)
+        let revised=a.revised(current,success:success)
+        if current != revised { Self.save(revised,a.slot) }
+        let outcome=success ? "réussite déclarée" : "échec déclaré"
+        record(a.key+" · "+a.rule.title+" · "+outcome+(current != revised ? " · retour en aperçu" : ""))
+        attempt=nil
+    }
     @Published var history = UserDefaults.standard.stringArray(forKey:"act.events") ?? []
     private var created = Date.distantPast
     private var pendingKey = ""
@@ -47,16 +64,19 @@ import UniformTypeIdentifiers
         if r.permission == 1 && !confirmed {
             created=date; pendingKey=t.key; pending=r; note=description; return
         }
+        let entry=ACTAttempt(slot:t.bh ?? 0,rule:r,key:t.key)
         if let url=r.destination {
             executing=true
             UIApplication.shared.open(url,options:[:]) { ok in
                 Task { @MainActor in
                     self.executing=false
+                    self.attempt=entry
                     if ok { UserDefaults.standard.set(t.key,forKey:"act.used") }
                     self.record(description+(ok ? " · ouverture acceptée par iPadOS" : " · ouverture refusée"))
                 }
             }
         } else {
+            attempt=entry
             until=date.addingTimeInterval(Double(r.minutes*60))
             UserDefaults.standard.set(t.key,forKey:"act.used")
             record(description+" · démarré")
@@ -73,6 +93,14 @@ struct ACTMissionStatus:View {
                 if !rule.link.isEmpty { Text(rule.link).font(.caption) }
                 Button("Confirmer dans les 30 s") { model.run(.now,practice:false,confirmed:true) }.buttonStyle(.borderedProminent)
                 Button("Annuler") { model.cancel() }
+            }
+            if let a=model.attempt {
+                Text("Dernier résultat à préciser · "+a.rule.title).font(.footnote)
+                HStack {
+                    Button("Réussi") { model.feedback(true) }
+                    Button("Échec") { model.feedback(false) }
+                }.buttonStyle(.bordered)
+                Text("Un échec remet cette règle en aperçu si elle n’a pas changé.").font(.caption)
             }
             if let end=model.until {
                 TimelineView(.periodic(from:.now,by:1)) { c in
@@ -116,6 +144,7 @@ struct ACTMissionEditor:View {
         .onChange(of:slot) { _,v in draft=ACTMission.read(v); saved=false }
         .onChange(of:draft) { _,_ in saved=false }
         exchange
+        ACTSimulation(slot:slot,draft:draft)
         Section("Journal sur cet appareil · 50 entrées") {
             if !model.history.isEmpty {
                 ShareLink(item:model.history.joined(separator:"\n")) { Text("Partager le journal · contient vos intentions") }
@@ -165,6 +194,26 @@ extension ACTMissionEditor {
                 Button("Écarter") { proposal=nil }
             }
             if !result.isEmpty { Text(result).font(.footnote) }
+        }
+    }
+}
+
+private struct ACTSimulation:View {
+    let slot:Int
+    let draft:ACTRule
+    @State private var date=Date.now
+    @State private var power=80
+    var body:some View {
+        Section("Simuler ce brouillon · aucun geste") {
+            DatePicker("Instant à Paris",selection:$date)
+                .environment(\.timeZone,TimeZone(identifier:"Europe/Paris")!)
+            Stepper("Batterie · \(power) %",value:$power,in:0...100,step:5)
+            let t=ACTMoment(date)
+            Text(t.label).font(.footnote)
+            if t.bh != slot { Text("Créneau différent de la BH choisie.") }
+            else if let reason=draft.blocked(at:t,battery:power,used:false) { Text(reason) }
+            else { Text(draft.permission == 1 ? "Confirmation nécessaire" : "Action autorisée sur demande") }
+            Text("Suppose un premier essai au premier plan. La simulation ne touche ni au journal ni aux permissions.").font(.caption)
         }
     }
 }
