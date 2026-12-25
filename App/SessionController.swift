@@ -610,9 +610,16 @@ final class SessionController: ObservableObject {
                             let engine = piEngine
                             piFeedback = piTitle + " · analyse…"
                             let personal = PIIntent.priority(phrase,examples:piExamples,enabled:piPriority && engine >= 2)
-                            let source = personal == nil ? piTitle : "PI · correspondance exacte"
+                            var source = personal == nil ? piTitle : "PI · correspondance exacte"
                             if let personal {
                                 scores = personal
+                             } else if engine == 4 && !rehearsing && UserDefaults.standard.bool(forKey:"piSignals") {
+                                guard let phone else { throw PIAsset.Issue("iCTRL indisponible") }
+                                let screen = try await phone.observe(includeImage:false)
+                                guard intentTicket == ticket, isRunning, !Task.isCancelled else { return }
+                                let signals = PIAffordances(screen)
+                                source += " · " + signals.hint
+                                scores = try await PIAsset.interpret(phrase,image:nil,signals:signals)
                             } else if engine == 5 && !rehearsing {
                                 guard let phone, let jpeg = try await phone.observe(includeImage:true).jpeg else {
                                     throw PIAsset.Issue("iCTRL · image indisponible")

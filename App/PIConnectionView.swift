@@ -44,6 +44,7 @@ struct PIConnectionView: View {
                 }.disabled(busy || !session.canConfigure)
                 Text(status)
             }
+            PISignalLab().disabled(busy || trial != nil || !session.canConfigure)
             Section("Laboratoire · plein écran") {
                 Toggle("Lecture légère · Pilote local",isOn:$sparse).disabled(!session.canConfigure)
                 Text("Au prochain Talk local, évite l’image lors des premières lectures ordinaires. Les contrôles de stabilité et la vision peuvent encore en demander.")

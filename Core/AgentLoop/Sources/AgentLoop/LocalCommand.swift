@@ -358,3 +358,17 @@ extension VideoSpeech {
         return "\(verdict)\nÉléments JSON · \(full) → \(small) octets. JPEG séparé · \(screen.jpeg?.count ?? 0) octets. \(compact.elements.count) candidat(s)."
     }
 }
+
+public struct PIAffordances: Equatable, Sendable {
+    public let expand: Bool
+    public let play: Bool
+    public let pause: Bool
+    public init(_ screen: Observation) {
+        expand = VideoSpeech.button("plein écran",on:screen) != nil
+        play = VideoSpeech.button("play",on:screen) != nil
+        pause = VideoSpeech.button("pause",on:screen) != nil
+    }
+    public var hint: String {
+        "expand=\(expand ? 1 : 0) play=\(play ? 1 : 0) pause=\(pause ? 1 : 0)"
+    }
+}
