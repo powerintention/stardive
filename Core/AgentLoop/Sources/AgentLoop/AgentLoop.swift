@@ -544,6 +544,56 @@ public actor AgentLoop {
             if book.rules.contains(where: { $0.phrase == LocalCommand.normalised(key) }) {
                 throw TaskFailure.phone("Règle inactive ou autre application. Vérifiez Mémoire PI.")
             }
+            if let plan = config.piPlan, let goal = PINavigator.goal(assignment.spoken) {
+                let start = clock.now()
+                let cap = max(1,min(20,config.piBudget))
+                let seconds = Double(max(10,min(300,config.piSeconds)))
+                var visited = Set<[String]>()
+                var history = [String]()
+                for pass in 0...cap {
+                    try Task.checkCancellation()
+                    guard try owns(turn), clock.now().timeIntervalSince(start) < seconds else { throw TaskFailure.phone("Mission · temps écoulé.") }
+                    let screen = try await onPhone { try await self.phone.observe(includeImage:false) }
+                    guard try owns(turn), let view = PINavigator.ViewState(screen,navigate:config.piNavigate), view.app == app,
+                          view.width == observation.width, view.height == observation.height else {
+                        throw TaskFailure.phone("Mission · écran illisible ou contexte modifié.")
+                    }
+                    if view.found(goal) {
+                        let done = ReplyEvents()
+                        done.add(.action(.done(summary:"Cible visible · \(pass) geste(s).")))
+                        done.end(.success(()))
+                        return try await carryOut(done,decidedFrom:screen,askedWhileHearing:nil,turn:&turn)
+                    }
+                    guard pass < cap, visited.insert(view.labels).inserted else { throw TaskFailure.phone("Mission · écran déjà vu ou limite atteinte.") }
+                    turn.metrics.modelCalls += 1
+                    let answer = try await plan(view.prompt(goal,history:history))
+                    try Task.checkCancellation()
+                    guard try owns(turn), let choice = view.choice(answer,minimum:config.piMinimum) else { throw TaskFailure.phone("Mission · abstention du GGUF ou seuil non atteint.") }
+                    let fresh = try await onPhone { try await self.phone.observe(includeImage:false) }
+                    try Task.checkCancellation()
+                    guard try owns(turn), clock.now().timeIntervalSince(start) < seconds,
+                          PINavigator.ViewState(fresh,navigate:config.piNavigate) == view else {
+                        throw TaskFailure.phone("Mission · réponse tardive ou écran modifié pendant la réflexion.")
+                    }
+                    let move: Action
+                    if let i = Int(choice) {
+                        let button = view.buttons[i]
+                        move = .tap(element:button.index)
+                        history.append(PIFind.words(button.label))
+                    } else {
+                        move = piSwipe(up:choice == "down")
+                        history.append(choice)
+                    }
+                    guard RiskGate.risk(of:move,in:fresh) == nil else { throw TaskFailure.phone("Mission · geste exclu.") }
+                    let batch = ReplyEvents()
+                    batch.add(.action(move))
+                    batch.end(.success(()))
+                    _ = try await carryOut(batch,decidedFrom:fresh,askedWhileHearing:nil,turn:&turn)
+                    guard turn.metrics.actions == pass+1 else { throw TaskFailure.phone("Mission · geste interrompu.") }
+                    try await clock.sleep(seconds:0.5)
+                }
+                throw TaskFailure.phone("Mission terminée.")
+            }
             if config.piSearchLimit > 0, var find = PIFind(assignment.spoken) {
                 let began = clock.now()
                 let cap = min(8,config.piSearchLimit)

@@ -238,6 +238,21 @@ final class SessionController: ObservableObject {
             pilotWindow = PilotWindow(seconds: strictLocal ? pilotSeconds : 0, aliases: aliases, flexible: strictLocal && pilotFlexible)
             refreshPilot()
             config.piRotation = piRotation
+            if strictLocal && !rehearsing && UserDefaults.standard.bool(forKey:"piAgent") {
+                let defaults = UserDefaults.standard
+                config.piBudget = defaults.object(forKey:"piSteps") as? Int ?? 6
+                config.piSeconds = defaults.object(forKey:"piDuration") as? Int ?? 90
+                config.piNavigate = defaults.bool(forKey:"piNav")
+                config.piMinimum = pilotThreshold
+                let path = try PIAsset.location(PIAsset.selected("GGUF")).path
+                config.piPlan = { prompt in
+                    try await Task.detached {
+                        var buffer = [CChar](repeating:0,count:64)
+                        guard pi_plan(path,prompt,&buffer,64) == 0 else { throw PIAsset.Issue("Mission · échec GGUF local.") }
+                        return String(cString:buffer)
+                    }.value
+                }
+            }
             config.piSearchLimit = strictLocal && UserDefaults.standard.bool(forKey:"piFind") ? (UserDefaults.standard.object(forKey:"piFindCap") as? Int ?? 4) : 0
             config.piCinema = strictLocal && UserDefaults.standard.bool(forKey:"piCinema")
             config.piSparse = strictLocal && UserDefaults.standard.bool(forKey:"piSparse")
@@ -605,7 +620,7 @@ final class SessionController: ObservableObject {
                     let bare = decision == .ignored
                     if case .command(let phrase) = decision { candidate = phrase }
                     if bare && now < pilotWindow.deadline { candidate = raw }
-                    if let phrase = candidate, pilotWindow.needsModel(phrase), PIFind(phrase) == nil {
+                    if let phrase = candidate, pilotWindow.needsModel(phrase), PIFind(phrase) == nil, PINavigator.goal(phrase) == nil {
                         pilotReport = ""
                         do {
                             let scores: [String:Double]

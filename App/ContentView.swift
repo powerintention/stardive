@@ -74,6 +74,9 @@ struct ContentView: View {
                 .padding(.horizontal, 20)
             }
 
+            if session.localOnly && session.isRunning && !session.piPractice && !session.actOnly {
+                PIMissionInput()
+            }
             if session.canConfigure && session.localOnly {
                 if session.piPractice {
                     Button("Quitter l’essai vocal") {

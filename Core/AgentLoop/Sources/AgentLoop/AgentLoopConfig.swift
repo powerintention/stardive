@@ -4,6 +4,11 @@ import Foundation
 public struct AgentLoopConfig: Sendable {
     public var piRotation = 0
     public var piSparse = false
+    public var piPlan: (@Sendable (String) async throws -> String)?
+    public var piBudget = 6
+    public var piSeconds = 90
+    public var piMinimum = 60
+    public var piNavigate = false
     public var piCinema = false
     public var piSearchLimit = 0
     public var videoMode = false

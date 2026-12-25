@@ -53,7 +53,7 @@ int pi_speech_prompt(const char *path,const char *language,const int16_t *audio,
     snprintf(output,capacity,"%s",result.c_str()); return 0;
 } catch(...) {return 9;}
 
-int pi_intent(const char *path,const char *projector,const char *text,const uint8_t *image,int length,char *output,int capacity) try {
+static int pi_decode(bool plan,const char *path,const char *projector,const char *text,const uint8_t *image,int length,char *output,int capacity) try {
     std::lock_guard<std::mutex> guard(intentLock);
     static std::once_flag once;
     std::call_once(once,[]{llama_backend_init();});
@@ -92,7 +92,8 @@ int pi_intent(const char *path,const char *projector,const char *text,const uint
     }
     auto chain=llama_sampler_chain_init(llama_sampler_chain_default_params());
     std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(chain,llama_sampler_free);
-    auto grammar=llama_sampler_init_grammar(vocab,R"(root ::= ("expand" | "play" | "pause" | "down" | "up" | "unknown") " " ("0." [0-9] [0-9] | "1.00")
+    auto grammar=llama_sampler_init_grammar(vocab,plan ? R"(root ::= ([0-9] | "down" | "up" | "unknown") " " ("0." [0-9] [0-9] | "1.00")
+)" : R"(root ::= ("expand" | "play" | "pause" | "down" | "up" | "unknown") " " ("0." [0-9] [0-9] | "1.00")
 )","root");
     if(!grammar) return 8;
     llama_sampler_chain_add(chain,grammar);
@@ -112,4 +113,11 @@ int pi_intent(const char *path,const char *projector,const char *text,const uint
 
 int pi_speech(const char *path,const char *language,const int16_t *audio,int count,char *output,int capacity) {
     return pi_speech_prompt(path,language,audio,count,output,capacity,nullptr);
+}
+
+int pi_intent(const char *path,const char *projector,const char *text,const uint8_t *image,int length,char *output,int capacity) {
+    return pi_decode(false,path,projector,text,image,length,output,capacity);
+}
+int pi_plan(const char *path,const char *text,char *output,int capacity) {
+    return pi_decode(true,path,"",text,nullptr,0,output,capacity);
 }

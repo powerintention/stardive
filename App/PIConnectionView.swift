@@ -47,6 +47,7 @@ struct PIConnectionView: View {
                 }.disabled(busy || !session.canConfigure)
                 Text(status)
             }
+            PIMissionSettings().disabled(!session.canConfigure)
             Section("Recherche locale · texte à l’écran") {
                 Toggle("Chercher par défilement",isOn:$find)
                 Stepper("Limite · \(cap) gestes",value:$cap,in:1...8)
