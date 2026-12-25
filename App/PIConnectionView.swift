@@ -36,7 +36,7 @@ struct PIConnectionView: View {
         await probe("JPEG seul") { try await RunnerClient(credentials:key).diagnosticJPEG() }
         var summary: (() throws -> String)?
         await probe("Observation combinée") {
-            let frame = try await RunnerClient(credentials:key).observe(includeImage:true)
+            let frame = try await RunnerClient(credentials:key).diagnosticObservation()
             summary = { try VideoSpeech.trial(frame) }
             return "\(frame.elements.count) éléments · \(frame.jpeg?.count ?? 0) octets"
         }
@@ -124,7 +124,7 @@ struct PIConnectionView: View {
                             do {
                                 try await Task.sleep(nanoseconds:5_000_000_000)
                                 guard session.canConfigure, Date().timeIntervalSince(start) < 7 else { report = "Essai expiré."; return }
-                                let screen = try await RunnerClient(credentials:key).observe(includeImage:true)
+                                let screen = try await RunnerClient(credentials:key).diagnosticObservation()
                                 try Task.checkCancellation()
                                 report = try VideoSpeech.trial(screen)
                             } catch { report = Task.isCancelled ? "Annulé" : "Lecture impossible · " + RunnerClient.diagnosticError(error) }

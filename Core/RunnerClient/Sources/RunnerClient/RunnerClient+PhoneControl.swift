@@ -7,6 +7,14 @@ extension RunnerClient: PhoneControl {
     /// chosen, labelled and numbered as `ElementList` describes. `capturedAt` is when the requests
     /// were sent.
     public func observe(includeImage: Bool) async throws -> Observation {
+        try await readFrame(includeImage: includeImage, detailed: false)
+    }
+
+    public func diagnosticObservation() async throws -> Observation {
+        try await readFrame(includeImage: true, detailed: true)
+    }
+
+    private func readFrame(includeImage: Bool, detailed: Bool) async throws -> Observation {
         let sentAt = Date()
         async let page = call("page_source", ["visible_only": true])
         let image = includeImage ? try await screenshot() : nil
@@ -31,7 +39,10 @@ extension RunnerClient: PhoneControl {
         // After rotation those can disagree with the live accessibility tree.
         if let width = image?.width, let height = image?.height,
            width != screen.width || height != screen.height {
-            throw RunnerError.invalidResponse(Self.sizeConflict(width, height, screen.width, screen.height))
+            if detailed {
+                throw RunnerError.invalidResponse(Self.sizeConflict(width, height, screen.width, screen.height))
+            }
+            throw RunnerError.invalidResponse("Screen and runner dimensions disagree. Return to the previous orientation or restart iCTRL.")
         }
         return Observation(
             jpeg: image?.jpeg, width: screen.width, height: screen.height,

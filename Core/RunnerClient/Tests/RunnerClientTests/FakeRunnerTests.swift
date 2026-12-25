@@ -246,6 +246,9 @@ final class FakeRunnerTests: XCTestCase {
         await assertThrows(RunnerError.invalidResponse("Screen and runner dimensions disagree. Return to the previous orientation or restart iCTRL.")) {
             _ = try await runner.client().observe(includeImage: true)
         }
+        await assertThrows(RunnerError.invalidResponse(RunnerClient.sizeConflict(440, 956, 956, 440))) {
+            _ = try await runner.client().diagnosticObservation()
+        }
     }
 
     func testObserveReadsTheTreeAndTheImageTogether() async throws {
