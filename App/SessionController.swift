@@ -120,6 +120,7 @@ final class SessionController: ObservableObject {
     private var intentTicket = UUID()
     @Published private(set) var piFeedback = ""
     private var pilotWindow = PilotWindow()
+    private var lessons41 = [PILesson]()
     @Published private(set) var pilotRemaining = 0
     private func refreshPilot() {
         let remaining = max(0, Int(ceil(pilotWindow.deadline - ProcessInfo.processInfo.systemUptime)))
@@ -242,6 +243,7 @@ final class SessionController: ObservableObject {
             if strictLocal, let book = try? VideoStore.shared.update({ _ in }) {
                 aliases = Set(book.rules.filter { $0.enabled }.map { $0.phrase })
             }
+            lessons41 = strictLocal && UserDefaults.standard.bool(forKey:"piTeaching41") ? PISchool.rows() : []
             pilotWindow = PilotWindow(seconds: strictLocal ? pilotSeconds : 0, aliases: aliases, flexible: strictLocal && pilotFlexible)
             refreshPilot()
             config.piRotation = piRotation
@@ -651,7 +653,25 @@ final class SessionController: ObservableObject {
                     pilotReport = "ACT seul · dites « Pilote, ACT TIME Live »"
                     return
                 }
-                if strictLocal && pilotFlexible && piEngine != 0 {
+                var taught = false
+                if strictLocal, let spoken = VideoSpeech.command(raw) ?? (now < pilotWindow.deadline ? raw : nil),
+                   let hit = lessons41.first(where:{ $0.phrase == PILesson.key(spoken) }),
+                   let mapped = PILesson.actions[hit.label] {
+                    guard hit.label != "unknown", VideoSpeech.command(raw) != nil, case .command = decision else {
+                        filteredCount += 1
+                        piFeedback = "Exemple PI · aucune action"
+                        refreshPilot()
+                        return
+                    }
+                    if ["cinema","path"].contains(hit.label) && !UserDefaults.standard.bool(forKey:"piGuide40") {
+                        piFeedback = "Activez Missions locales et pointeur."
+                        return
+                    }
+                    decision = pilotWindow.receive("Pilote, " + mapped, now:now)
+                    taught = true
+                    piFeedback = "Exemple PI · " + mapped
+                }
+                if !taught && strictLocal && pilotFlexible && piEngine != 0 {
                     var candidate: String?
                     let bare = decision == .ignored
                     if case .command(let phrase) = decision { candidate = phrase }
@@ -663,16 +683,17 @@ final class SessionController: ObservableObject {
                             let engine = piEngine
                             piFeedback = piTitle + " · analyse…"
                             let personal = PIIntent.priority(phrase,examples:piExamples,enabled:piPriority && engine >= 2)
+                            let hints = PILesson.nearby(phrase,lessons41)
                             var source = personal == nil ? piTitle : "PI · correspondance exacte"
                             if let personal {
                                 scores = personal
-                             } else if engine == 4 && !rehearsing && UserDefaults.standard.bool(forKey:"piSignals") {
+                            } else if engine == 4 && !rehearsing && UserDefaults.standard.bool(forKey:"piSignals") {
                                 guard let phone else { throw PIAsset.Issue("iCTRL indisponible") }
                                 let screen = try await phone.observe(includeImage:false)
                                 guard intentTicket == ticket, isRunning, !Task.isCancelled else { return }
                                 let signals = PIAffordances(screen)
                                 source += " · " + signals.hint
-                                scores = try await PIAsset.interpret(phrase,image:nil,signals:signals)
+                                scores = try await PIAsset.interpret(phrase,image:nil,signals:signals,lessons:hints)
                             } else if engine == 5 && !rehearsing {
                                 guard let phone else {
                                     throw PIAsset.Issue("iCTRL · image indisponible")
@@ -681,9 +702,14 @@ final class SessionController: ObservableObject {
                                 let jpeg = try await phone.diagnosticImage()
                                 guard intentTicket == ticket, self.loop === loop, isRunning, !Task.isCancelled else { return }
                                 let image = try PIAsset.thumbnail(jpeg)
-                                scores = try await PIAsset.interpret(phrase,image:image)
+                                scores = try await PIAsset.interpret(phrase,image:image,lessons:hints)
+                            } else if engine == 4 && !hints.isEmpty {
+                                scores = try await PIAsset.interpret(phrase,image:nil,lessons:hints)
                             } else {
                                 scores = try await PIInterpreter.scores(phrase,engine:engine,examples:piExamples,file:piFile)
+                            }
+                            if personal == nil && !hints.isEmpty && (engine == 4 || (engine == 5 && !rehearsing)) {
+                                source += " · \(hints.count) exemple(s) PI"
                             }
                             let end = ProcessInfo.processInfo.systemUptime
                             guard intentTicket == ticket, self.loop === loop, isRunning, !Task.isCancelled else { return }

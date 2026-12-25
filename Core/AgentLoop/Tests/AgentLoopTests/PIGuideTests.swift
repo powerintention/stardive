@@ -103,4 +103,44 @@ final class PIGuideTests:XCTestCase {
         await h.backToListening()
         XCTAssertEqual(h.phone.performed.values,[.tap(element:1)])
     }
+
+    func testLessons() throws {
+        let a=try XCTUnwrap(PILesson("J’aimerais poursuivre la vidéo","play"))
+        XCTAssertEqual(a.phrase,PILesson.key("J'aimerais poursuivre la vidéo !"))
+        XCTAssertNil(PILesson("ne lance pas","play"))
+        XCTAssertNotNil(PILesson("ne lance pas","unknown"))
+        XCTAssertNil(PILesson("Pilote play","pause"))
+        XCTAssertNil(PILesson("ma lecture","buy"))
+        XCTAssertEqual(PILesson.nearby("Peux-tu poursuivre la vidéo",[a]),[a])
+        XCTAssertTrue(PILesson.nearby("ouvre le texte",[a]).isEmpty)
+        let duplicate=try JSONEncoder().encode([a,a])
+        XCTAssertTrue(PILesson.load(String(decoding:duplicate,as:UTF8.self)).isEmpty)
+        XCTAssertEqual(PILesson.load(String(decoding:try JSONEncoder().encode([a]),as:UTF8.self)),[a])
+    }
+    func testActiveWindowGuided() {
+        var w=PilotWindow(seconds:10)
+        XCTAssertEqual(w.receive("parcours master",now:1),.ignored)
+        _=w.receive("Pilote",now:2)
+        XCTAssertEqual(w.receive("parcours master",now:4),.command("parcours master"))
+        XCTAssertEqual(w.receive("descends six fois",now:5),.command("descends six fois"))
+        XCTAssertEqual(w.receive("parcours master",now:20),.ignored)
+    }
+    func testMasterPath() async {
+        let h=Harness(screen:screen("Parcours PI abcd1234 1 sur 2")) { $0.videoMode=true; $0.piGuide=true }
+        let second=screen("Parcours PI abcd1234 2 sur 2")
+        let done=screen("Parcours PI abcd1234 3 sur 2")
+        let tally=Log<Action>()
+        h.phone.react { a in tally.append(a);return tally.count==1 ? second : done }
+        await h.say("parcours master")
+        await h.backToListening()
+        XCTAssertEqual(h.phone.performed.values.count,2)
+    }
+    func testChangedMasterPath() async {
+        let h=Harness(screen:screen("Parcours PI abcd1234 1 sur 2")) { $0.videoMode=true; $0.piGuide=true }
+        let changed=screen("Parcours PI abcd1235 2 sur 2")
+        h.phone.react { _ in changed }
+        await h.say("parcours master")
+        await h.backToListening()
+        XCTAssertEqual(h.phone.performed.values.count,1)
+    }
 }

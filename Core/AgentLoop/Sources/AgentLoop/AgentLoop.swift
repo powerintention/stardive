@@ -509,6 +509,32 @@ public actor AgentLoop {
         return try await guideBatch(nil,"Safari · geste transmis, effet à vérifier.",on:fresh,turn:&turn)
     }
 
+    private func masterPath(base:Observation,turn:inout Turn) async throws -> BatchEnd {
+        guard let (first,_) = PIPathMark.read(base), first.step <= first.total else {
+            throw TaskFailure.phone("Master · préparez un parcours unique dans Safari.")
+        }
+        let start = clock.now()
+        var screen = base
+        for i in first.step...first.total {
+            try Task.checkCancellation()
+            let expected = PIPathMark(code:first.code,step:i,total:first.total)
+            let fresh = try await guideRead(base,image:true)
+            guard let (a,old) = PIPathMark.read(screen), a == expected,
+                  let (b,target) = PIPathMark.read(fresh), b == expected,
+                  PIGuide.sameTarget(old,target), clock.now().timeIntervalSince(fresh.capturedAt)<3,
+                  clock.now().timeIntervalSince(start)<35, turn.metrics.actions < config.maxActions else {
+                throw TaskFailure.phone("Master · parcours, délai ou cible modifiés.")
+            }
+            _ = try await guideBatch(.tap(element:target.index),"",on:fresh,turn:&turn)
+            try await clock.sleep(seconds:0.5)
+            screen = try await guideRead(base)
+            guard PIPathMark.read(screen)?.0 == PIPathMark(code:first.code,step:i+1,total:first.total) else {
+                throw TaskFailure.phone("Master · étape non confirmée. Vérifiez la sélection.")
+            }
+        }
+        return try await guideBatch(nil,"Master · parcours confirmé.",on:screen,turn:&turn)
+    }
+
     private func guideMission(_ plan:[PIGuide], base:Observation, turn:inout Turn) async throws -> BatchEnd {
         guard VideoBook.apps.prefix(2).contains(base.appBundleID.lowercased()), !base.keyboardVisible else {
             throw TaskFailure.phone("Ouvrez Safari ou YouTube et fermez le clavier.")
@@ -661,6 +687,9 @@ public actor AgentLoop {
                 throw TaskFailure.phone("Règle inactive ou autre application. Vérifiez Mémoire PI.")
             }
             if config.piGuide {
+                if PILesson.key(assignment.spoken) == "parcours master" {
+                    return try await masterPath(base:observation,turn:&turn)
+                }
                 if let pointer = PIPointer(assignment.spoken) {
                     return try await pointerMission(pointer,base:observation,turn:&turn)
                 }

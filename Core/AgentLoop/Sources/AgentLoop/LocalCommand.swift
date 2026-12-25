@@ -229,7 +229,7 @@ public struct PilotWindow: Sendable {
     }
 
     public func needsModel(_ text: String) -> Bool {
-        PIPointer(text) == nil && PIGuide.plan(text) == nil &&
+        PILesson.key(text) != "parcours master" && PIPointer(text) == nil && PIGuide.plan(text) == nil &&
         LocalCommand(utterance: text) == nil && VideoSpeech.playback(text) == nil &&
             !aliases.contains(LocalCommand.normalised(text)) && PIIntent.eligible(text)
     }
@@ -254,7 +254,7 @@ public struct PilotWindow: Sendable {
             reset()
             return .sleep
         }
-        if ACTGates.pauseCommand(text) || ACTMoment.matches(text) || local != nil || VideoSpeech.playback(text) != nil || aliases.contains(key) {
+        if PILesson.key(text) == "parcours master" || PIGuide.plan(text) != nil || PIPointer(text) != nil || ACTGates.pauseCommand(text) || ACTMoment.matches(text) || local != nil || VideoSpeech.playback(text) != nil || aliases.contains(key) {
             deadline = now + Double(seconds)
             return .command(text)
         }
