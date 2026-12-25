@@ -9,6 +9,11 @@ struct ACTLive:View {
             VStack(alignment:.leading,spacing:9) {
                 Text("⏳ ACT TIME Live").font(.headline)
                 Text(now.label).monospacedDigit()
+                if now.concordant {
+                    Text("✓ Double calcul · "+now.range).font(.footnote).foregroundStyle(.teal)
+                } else {
+                    Text("Désaccord ACT · missions suspendues").foregroundStyle(.orange)
+                }
                 if now.bh != nil { Text(now.path).font(.footnote).foregroundStyle(.secondary) }
                 if let stamp {
                     Text("À la commande").font(.caption.bold())

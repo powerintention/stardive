@@ -209,7 +209,7 @@ private struct ACTSimulation:View {
                 .environment(\.timeZone,TimeZone(identifier:"Europe/Paris")!)
             Stepper("Batterie · \(power) %",value:$power,in:0...100,step:5)
             let t=ACTMoment(date)
-            Text(t.label).font(.footnote)
+            Text(t.label+"\n"+t.range).font(.footnote)
             if t.bh != slot { Text("Créneau différent de la BH choisie.") }
             else if let reason=draft.blocked(at:t,battery:power,used:false) { Text(reason) }
             else { Text(draft.permission == 1 ? "Confirmation nécessaire" : "Action autorisée sur demande") }

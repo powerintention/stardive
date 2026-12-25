@@ -15,6 +15,7 @@ public struct ACTRule: Codable, Equatable, Sendable {
         return c.url
     }
     public func blocked(at t:ACTMoment,battery:Int,used:Bool) -> String? {
+        guard t.concordant else { return "Écart entre les deux calculs ACT" }
         guard t.ms != nil else { return "Jour libre" }
         guard t.bh != nil else { return "Hors des huit BH" }
         guard !title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { return "Aucune intention configurée" }
