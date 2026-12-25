@@ -35,3 +35,20 @@ jobs:
           curl -fLsS --retry 3 "https://huggingface.co/$url/resolve/$(jq -er .sha meta)/$file?download=true" -o test.gguf
           echo "$hash  test.gguf" | sha256sum -c
           ./probe qwen
+      - name: French voice comparison CPU
+        if: always() && !cancelled()
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng sox
+          curl -fsSL --retry 3 "https://huggingface.co/api/models/ggerganov/whisper.cpp?blobs=true" > meta
+          for file in ggml-small-q5_1.bin ggml-large-v3-turbo-q5_0.bin; do
+            hash=$(jq -er --arg file "$file" '.siblings[]|select(.rfilename==$file)|.lfs.sha256' meta)
+            curl -fsSL --retry 3 "https://huggingface.co/ggerganov/whisper.cpp/resolve/$(jq -er .sha meta)/$file?download=true" -o tiny.bin
+            echo "$hash  tiny.bin" | sha256sum -c
+            for phrase in "Pilote, plein écran" "Pilote, pause" "Pilote, fais défiler vers le bas" "Pilote, reprends la vidéo"; do
+              espeak-ng -v fr-fr -s 150 -w sample.wav "$phrase"
+              sox sample.wav -r 16000 -c 1 -b 16 -e signed-integer -t raw sample.raw pad 0.25 0.7
+              echo "PI TEST $file $phrase"
+              time ./probe fr < sample.raw
+            done
+          done
