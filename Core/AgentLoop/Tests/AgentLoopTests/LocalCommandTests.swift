@@ -142,3 +142,48 @@ final class PISpeechPolicyTests: XCTestCase {
         XCTAssertEqual(hints[4], "mot 0")
     }
 }
+
+final class PilotWindowTests: XCTestCase {
+    func testDefaultAndInvalidSettings() {
+        for delay in [0, -1, 9999] {
+            var w = PilotWindow(seconds: delay)
+            XCTAssertEqual(w.receive("Pilote", now: 1), .ignored)
+            XCTAssertEqual(w.receive("Pilote, pause", now: 2), .command("pause"))
+            XCTAssertEqual(w.receive("remonte", now: 3), .ignored)
+        }
+    }
+
+    func testWakeRenewAndExpire() {
+        var w = PilotWindow(seconds: 15, aliases: ["cinema"])
+        XCTAssertEqual(w.receive("pause", now: 1), .ignored)
+        XCTAssertEqual(w.receive("Pilote !", now: 2), .wake)
+        XCTAssertEqual(w.receive("descends", now: 16), .command("descends"))
+        XCTAssertEqual(w.receive("cinéma", now: 30), .command("cinéma"))
+        XCTAssertEqual(w.receive("abonnez-vous", now: 44), .ignored)
+        XCTAssertEqual(w.receive("remonte", now: 45), .ignored)
+        XCTAssertEqual(w.receive("Pilote, plein écran", now: 46), .command("plein écran"))
+        XCTAssertEqual(w.receive("Play", now: 47), .command("Play"))
+        XCTAssertEqual(w.receive("en veille", now: 48), .sleep)
+        XCTAssertEqual(w.receive("pause", now: 49), .ignored)
+    }
+
+    func testStopResetAndNoise() {
+        var w = PilotWindow(seconds: 30)
+        XCTAssertEqual(w.receive("Pilote", now: 1), .wake)
+        XCTAssertEqual(w.receive("Pilote fais autre chose", now: 10), .command("fais autre chose"))
+        XCTAssertEqual(w.receive("pause puis envoie", now: 20), .ignored)
+        XCTAssertEqual(w.deadline, 31)
+        XCTAssertEqual(w.receive("Stop", now: 24), .command("Stop"))
+        XCTAssertEqual(w.receive("pause", now: 25), .ignored)
+        _ = w.receive("Pilote", now: 26)
+        w.reset()
+        XCTAssertEqual(w.receive("descends", now: 27), .ignored)
+    }
+
+    func testResumeOnlyOnPlayButton() {
+        XCTAssertEqual(VideoSpeech.playback("reprends la lecture"), .resume)
+        XCTAssertTrue(VideoSpeech.matches(.resume, label: "Lecture (k)"))
+        XCTAssertFalse(VideoSpeech.matches(.resume, label: "Play next"))
+        XCTAssertFalse(VideoSpeech.matches(.resume, label: "Pause"))
+    }
+}

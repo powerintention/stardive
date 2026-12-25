@@ -36,6 +36,13 @@ struct ContentView: View {
                     ModelPickers()
                         .disabled(!session.canConfigure)
 
+                    if session.isRunning && session.localOnly && session.pilotSeconds > 0 {
+                        Text(session.pilotRemaining > 0
+                             ? "Pilote actif · \(session.pilotRemaining) s sans préfixe"
+                             : "En veille · dites « Pilote »")
+                            .font(.headline).monospacedDigit()
+                            .foregroundStyle(session.pilotRemaining > 0 ? Color.green : Color.secondary)
+                    }
                     if session.filteredCount + session.pilotAccepted > 0 {
                         Text("Pilote · \(session.pilotAccepted) accepté(s) · \(session.filteredCount) filtré(s) sans commande valide. Le préfixe est retiré à l’affichage.")
                             .font(.footnote).foregroundStyle(.secondary)

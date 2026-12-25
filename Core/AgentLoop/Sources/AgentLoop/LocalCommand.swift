@@ -95,12 +95,13 @@ public enum VideoSpeech {
         return normal
     }
 
-    enum Media { case expand, pause, skip }
+    enum Media { case expand, pause, resume, skip }
     static func media(_ text: String) -> Media? {
         switch LocalCommand.normalised(text) {
         case "plein ecran", "en plein ecran", "mets en plein ecran", "met en plein ecran",
              "mets la video en plein ecran", "agrandis la video", "agrandir la video",
              "mets la video du clip en plein ecran": return .expand
+        case "play", "lecture", "reprends", "reprend", "reprends la lecture", "reprend la lecture", "lance la lecture", "continue la lecture": return .resume
         case "pause", "mets en pause", "mets la video en pause": return .pause
         case "passe la pub", "passe la publicite", "ignore la pub", "ignorer la publicite",
              "appuie sur ignorer a lecran", "appuie sur le bouton ignorer sur lecran": return .skip
@@ -132,6 +133,7 @@ public enum VideoSpeech {
             .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         switch intent {
         case .expand: return ["plein ecran", "plein ecran (f)", "full screen", "fullscreen", "full screen (f)", "fullscreen (f)", "pantalla completa", "pantalla completa (f)"].contains(name)
+        case .resume: return ["play", "play (k)", "lecture", "lecture (k)", "lire", "lire (k)", "reprendre la lecture", "reproducir", "reproducir (k)"].contains(name)
         case .pause: return ["pause", "pause (k)", "mettre en pause", "mettre en pause (k)", "suspendre la lecture", "pausa", "pausa (k)"].contains(name)
         case .skip: return ["ignorer la publicite", "ignorer les annonces", "passer l'annonce", "ignorer l'annonce", "passer la publicite", "passer les annonces", "saltar anuncio", "saltar anuncios", "skip ad", "skip ads"].contains(name)
         }
@@ -185,5 +187,51 @@ public enum PISpeechPolicy {
         let phrases = active.sorted().filter { !$0.isEmpty && $0.count <= 40 }
         let base = ["Pilote", "plein écran", "ignorer la publicité"]
         return Array((base + Array(phrases.prefix(24)) + vocabulary).prefix(100))
+    }
+}
+
+/// A local command window. Only completed utterances can extend it.
+public struct PilotWindow: Sendable {
+    public enum Result: Equatable, Sendable {
+        case wake, sleep, ignored, command(String)
+    }
+
+    public static let durations = [0, 5, 10, 15, 30, 45, 60, 90, 120, 300]
+    public let seconds: Int
+    public private(set) var deadline: TimeInterval = 0
+    private let aliases: Set<String>
+
+    public init(seconds: Int = 0, aliases: Set<String> = []) {
+        self.seconds = Self.durations.contains(seconds) ? seconds : 0
+        self.aliases = aliases
+    }
+
+    public mutating func reset() { deadline = 0 }
+
+    public mutating func receive(_ raw: String, now: TimeInterval) -> Result {
+        let explicit = VideoSpeech.command(raw)
+        guard seconds > 0 else { return explicit.map(Result.command) ?? .ignored }
+        if explicit == nil && VideoSpeech.interruptsCountdown(raw) {
+            deadline = now + Double(seconds)
+            return .wake
+        }
+        let text = explicit ?? raw
+        let local = LocalCommand(utterance: text)
+        if local == .stop {
+            reset()
+            return .command(text)
+        }
+        guard explicit != nil || now < deadline else { return .ignored }
+        let key = LocalCommand.normalised(text)
+        if ["veille", "en veille", "mise en veille"].contains(key) {
+            reset()
+            return .sleep
+        }
+        if local != nil || VideoSpeech.playback(text) != nil || aliases.contains(key) {
+            deadline = now + Double(seconds)
+            return .command(text)
+        }
+        // Preserve the prefixed path for teaching and unknown-command diagnostics.
+        return explicit.map(Result.command) ?? .ignored
     }
 }

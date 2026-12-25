@@ -65,6 +65,16 @@ final class SessionController: ObservableObject {
         didSet { UserDefaults.standard.set(voiceProcessing, forKey: "piVoiceProcessing") }
     }
     private var strictLocal = false
+    @Published var pilotSeconds = UserDefaults.standard.integer(forKey: "piPilotSeconds") {
+        didSet { UserDefaults.standard.set(pilotSeconds, forKey: "piPilotSeconds") }
+    }
+    private var pilotWindow = PilotWindow()
+    @Published private(set) var pilotRemaining = 0
+    private func refreshPilot() {
+        let remaining = max(0, Int(ceil(pilotWindow.deadline - ProcessInfo.processInfo.systemUptime)))
+        if pilotRemaining != remaining { pilotRemaining = remaining }
+        appleSpeech?.pilotDeadline = pilotWindow.deadline
+    }
     private var filteringVideo = false
     @Published var endOfSpeechPause = SpeechPausePreset.saved() {
         didSet { endOfSpeechPause.save() }
@@ -163,6 +173,12 @@ final class SessionController: ObservableObject {
             config.confirmationSeconds = skipActionCountdowns ? 0 : countdownSeconds
             config.confirmBeforeTypingAndEnter = confirmTypingAndEnter
             filteringVideo = strictLocal || videoMode
+            var aliases = Set<String>()
+            if strictLocal, pilotSeconds > 0, let book = try? VideoStore.shared.update({ _ in }) {
+                aliases = Set(book.rules.filter { $0.enabled }.map { $0.phrase })
+            }
+            pilotWindow = PilotWindow(seconds: strictLocal ? pilotSeconds : 0, aliases: aliases)
+            refreshPilot()
             config.videoMode = filteringVideo
             if filteringVideo { config.startsWhileSpeaking = false }
             config.correctionWindow = endOfSpeechPause.correctionWindow
@@ -198,6 +214,7 @@ final class SessionController: ObservableObject {
         meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 guard let self, self.isRunning else { return }
+                self.refreshPilot()
                 let stats = self.mic.stats
                 self.inputMonitor?.check(buffers: stats.buffers)
                 if self.inputMonitor?.paused == false, self.level != stats.level {
@@ -240,6 +257,8 @@ final class SessionController: ObservableObject {
     }
 
     private func detachInput() -> (any SpeechRecognizing)? {
+        pilotWindow.reset()
+        refreshPilot()
         speechTask?.cancel()
         speechTask = nil
         mic.stop()
@@ -442,13 +461,20 @@ final class SessionController: ObservableObject {
         case .utterance(let raw):
             let text: String
             if filteringVideo {
-                guard let command = VideoSpeech.command(raw) else {
+                let decision = pilotWindow.receive(raw, now: ProcessInfo.processInfo.systemUptime)
+                refreshPilot()
+                switch decision {
+                case .wake, .sleep:
+                    if phase == .listening { show(.listening, decision == .wake ? "Pilote actif" : "En veille", heard: "") }
+                    return
+                case .ignored:
                     filteredCount += 1
                     if phase == .listening { show(.listening, "Pilote…", heard: "") }
                     return
+                case .command(let command):
+                    pilotAccepted += 1
+                    text = command
                 }
-                pilotAccepted += 1
-                text = command
             } else { text = raw }
             utterances.append(text)
             log.add("heard: \(text)")

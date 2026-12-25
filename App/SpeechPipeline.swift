@@ -34,6 +34,7 @@ final class SpeechPipeline {
     var requireLocal = false
     var onLocalUnavailable: (() -> Void)?
     var videoMode = false
+    var pilotDeadline: TimeInterval = 0
     // Timing hint only. The loop checks the live rule, app and screen again before acting.
     private var activePhrases = Set<String>()
     var endpointSilence: TimeInterval = SpeechPausePreset.saved().seconds
@@ -204,7 +205,10 @@ final class SpeechPipeline {
         endpoint?.cancel()
         let item = DispatchWorkItem { [weak self] in self?.finishUtterance() }
         endpoint = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + (videoMode ? VideoSpeech.delay(current, normal: endpointSilence, active: activePhrases) : endpointSilence), execute: item)
+        // Keep the existing fast endpoint for short commands during a local window.
+        let bare = ProcessInfo.processInfo.systemUptime < pilotDeadline && !VideoSpeech.interruptsCountdown(current)
+        let candidate = bare ? "Pilote " + current : current
+        DispatchQueue.main.asyncAfter(deadline: .now() + (videoMode ? VideoSpeech.delay(candidate, normal: endpointSilence, active: activePhrases) : endpointSilence), execute: item)
     }
 
     private func finishUtterance(restartAfter delay: TimeInterval = 0) {

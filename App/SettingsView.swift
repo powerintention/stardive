@@ -1,3 +1,4 @@
+import AgentLoop
 import SonioxSpeech
 import SwiftUI
 
@@ -42,17 +43,26 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.6.2 · build 13").font(.caption)
+                    Text("Stardive PI 1.6.3 · build 14").font(.caption)
                     NavigationLink("Mémoire PI 1.5") { VideoBookView() }
                     Toggle("Local uniquement · 0 appel IA externe", isOn: $session.localOnly)
                     Text("Au prochain Talk, ce mode impose Pilote et Apple Speech sur l’appareil. Il ignore les modèles sélectionnés. Les commandes inconnues s’arrêtent ici.").font(.footnote)
                     if !session.localOnly {
                         Toggle("Mode vidéo · Pilote", isOn: $session.videoMode)
                     }
+                    if session.localOnly {
+                        Picker("Veille de Pilote", selection: $session.pilotSeconds) {
+                            ForEach(PilotWindow.durations, id: \.self) { seconds in
+                                Text(seconds == 0 ? "Pilote à chaque fois" : "\(seconds) s").tag(seconds)
+                            }
+                        }
+                        .disabled(!session.canConfigure)
+                        Text("Avec un délai, dites « Pilote » seul ou avec une commande, puis enchaînez sans préfixe. Chaque commande locale reconnue relance le délai. Dites « en veille » pour le fermer. Le micro reste actif. Une vidéo peut aussi prononcer une commande.").font(.footnote)
+                    }
                     Toggle("Traitement vocal · expérimental", isOn: $session.voiceProcessing)
                     Text("À essayer avec les haut-parleurs. Si le son change ou si le micro ne démarre plus, désactivez cette option puis relancez Talk.").font(.footnote)
                     Toggle("Atténuer les autres apps pendant Talk", isOn: $session.duckMedia)
-                    Text("Mode vidéo dès le prochain Talk. Commencez chaque demande par « Pilote », par exemple « Pilote, plein écran ». Piloto, Pilotte et Pilotes sont aussi reconnus. Stop reste disponible seul, même dans une vidéo. Apple Speech attend 0,65 s pour une commande reconnue, y compris les raccourcis actifs, sauf si une phrase active plus longue commence pareil. Si le bouton vidéo manque, touchez le lecteur pour le faire apparaître puis répétez.")
+                    Text("Mode vidéo dès le prochain Talk. En veille ou sans délai, commencez par « Pilote », par exemple « Pilote, plein écran ». Piloto, Pilotte et Pilotes sont aussi reconnus. Stop reste disponible seul, même dans une vidéo. Apple Speech attend 0,65 s pour une commande reconnue, y compris les raccourcis actifs, sauf si une phrase active plus longue commence pareil. Si le bouton vidéo manque, touchez le lecteur pour le faire apparaître puis répétez.")
                         .font(.footnote)
                     Picker(selection: $session.endOfSpeechPause) {
                         ForEach(SpeechPausePreset.allCases) { preset in
