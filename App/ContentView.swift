@@ -33,6 +33,7 @@ struct ContentView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    if session.localOnly && session.piPractice { Text("ESSAI VOCAL · aucun geste").foregroundStyle(.orange) }
                     ModelPickers()
                         .disabled(!session.canConfigure)
 
@@ -157,7 +158,7 @@ struct ModelPickers: View {
                 LabeledContent {
                     Picker("Voice input", selection: session.localOnly ? Binding<VoiceChoice>.constant(.apple) : $session.voiceChoice) {
                         ForEach([VoiceChoice.automatic, .soniox, .apple], id: \.self) { choice in
-                            Text(choice.title).tag(choice)
+                            Text(session.localOnly && session.piVoice != "apple" ? "Whisper · " + session.piVoice : choice.title).tag(choice)
                         }
                         Section("OpenRouter · Live (alpha)") {
                             options(live: true)
@@ -195,7 +196,7 @@ struct ModelPickers: View {
     }
 
     private var hint: String {
-        if session.localOnly { return "Sur cet appareil · Apple Speech et Pilote. Interprète sélectionné · \(session.piTitle). Réglages accessibles après Stop." }
+        if session.localOnly { return "Sur cet appareil · \(session.piVoice == "apple" ? "Apple Speech" : "Whisper") et Pilote. Interprète sélectionné · \(session.piTitle). Réglages accessibles après Stop." }
         if session.videoMode { return "Pilote · les commandes vidéo reconnues sont traitées localement. Les autres peuvent solliciter le modèle sélectionné. Arrêtez Talk pour changer de modèle." }
         if session.isRunning { return "Stop the session to change models." }
         switch session.voiceChoice {

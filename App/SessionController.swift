@@ -64,6 +64,16 @@ final class SessionController: ObservableObject {
     @Published var voiceProcessing = UserDefaults.standard.bool(forKey: "piVoiceProcessing") {
         didSet { UserDefaults.standard.set(voiceProcessing, forKey: "piVoiceProcessing") }
     }
+    @Published var piPractice = false
+    private var rehearsing = false
+    @Published var piRotation = UserDefaults.standard.integer(forKey:"piRotation") {
+        didSet { UserDefaults.standard.set(piRotation,forKey:"piRotation") }
+    }
+    @Published var piVoice = UserDefaults.standard.string(forKey:"piVoice") ?? "apple" {
+        didSet { UserDefaults.standard.set(piVoice,forKey:"piVoice") }
+    }
+    private var whisperStream: PIWhisper?
+    private var speechID = UUID()
     private var strictLocal = false
     @Published var pilotFlexible = UserDefaults.standard.bool(forKey: "piFlexible") {
         didSet { UserDefaults.standard.set(pilotFlexible, forKey: "piFlexible") }
@@ -183,6 +193,7 @@ final class SessionController: ObservableObject {
         heard = ""
         let startup = Task {
             strictLocal = localOnly
+            rehearsing = strictLocal && piPractice && listening
             let model: (any ActionModel)?
             if strictLocal {
                 model = nil
@@ -195,9 +206,14 @@ final class SessionController: ObservableObject {
             try Task.checkCancellation()
             await island.start(.init(phase: .thinking, label: "Starting", heard: ""))
             try Task.checkCancellation()
-            let phone = try await connectRunner()
+            show(.thinking, "iCTRL · connexion…", heard: "")
+            let phone: RunnerClient
+            if rehearsing { phone = RunnerClient(credentials:nil) }
+            else { phone = try await connectRunner() }
             try Task.checkCancellation()
-            self.phone = phone
+            show(.thinking, "Démarrage du micro…", heard: "")
+            try Task.checkCancellation()
+            self.phone = rehearsing ? nil : phone
             var config = AgentLoopConfig()
             config.confirmationSeconds = skipActionCountdowns ? 0 : countdownSeconds
             config.confirmBeforeTypingAndEnter = confirmTypingAndEnter
@@ -208,13 +224,14 @@ final class SessionController: ObservableObject {
             }
             pilotWindow = PilotWindow(seconds: strictLocal ? pilotSeconds : 0, aliases: aliases, flexible: strictLocal && pilotFlexible)
             refreshPilot()
+            config.piRotation = piRotation
             config.videoMode = filteringVideo
             if filteringVideo { config.startsWhileSpeaking = false }
             config.correctionWindow = endOfSpeechPause.correctionWindow
             ActionPrompt.responseLanguage = appleSpeechLanguage.responseLanguageName
             let loop = AgentLoop(phone: LoggedPhone(phone: phone, log: log), model: model, config: config)
             self.loop = loop
-            modelName = model?.name ?? "Raccourcis locaux"
+            modelName = model?.name ?? piTitle
             sessionModelID = actionChoice.primaryID
             if listening {
                 try await startListening(loop: loop)
@@ -291,6 +308,8 @@ final class SessionController: ObservableObject {
         refreshPilot()
         speechTask?.cancel()
         speechTask = nil
+        speechID = UUID()
+        whisperStream = nil
         mic.stop()
         appleSpeech?.stop()
         appleSpeech = nil
@@ -363,7 +382,20 @@ final class SessionController: ObservableObject {
            let credentials = try? JSONDecoder().decode(RunnerCredentials.self, from: Data(stored.utf8)) {
             let client = RunnerClient(credentials: credentials)
             do {
-                _ = try await client.call("device_info")
+                show(.thinking, "iCTRL · test 1/2 (8 s)", heard: "")
+                do {
+                    _ = try await client.call("device_info", timeout: 8)
+                } catch RunnerError.timeout {
+                    try Task.checkCancellation()
+                    show(.thinking, "iCTRL · nouvel essai (12 s)", heard: "")
+                    let retry = RunnerClient(credentials: credentials)
+                    do {
+                        _ = try await retry.call("device_info", timeout: 12)
+                        return retry
+                    } catch RunnerError.timeout {
+                        throw PIAsset.Issue("iCTRL ne répond pas à device_info. Relancez iCTRLUITests-Runner, puis Talk. Appairage conservé.")
+                    }
+                }
                 return client
             } catch RunnerError.unauthorized {
                 // The runner no longer knows this key; pair again below.
@@ -382,7 +414,7 @@ final class SessionController: ObservableObject {
         // Also invoked after audio route changes. Never restore a remote recognizer here.
         if strictLocal {
             recognizer = nil
-            speechName = "Apple Speech local"
+            speechName = piVoice == "apple" ? "Apple Speech local" : "Whisper · " + piVoice
             return
         }
         switch voiceChoice {
@@ -407,6 +439,22 @@ final class SessionController: ObservableObject {
     }
 
     private func startListening(loop: AgentLoop) async throws {
+        if strictLocal && ["fr","es","en"].contains(piVoice) {
+            let id = UUID()
+            speechID = id
+            let stream = try PIWhisper(language:piVoice) { [weak self] value, failed in
+                Task { @MainActor in
+                    guard let self, self.speechID == id, self.isRunning, self.loop === loop else { return }
+                    if failed {
+                        self.problem = value
+                        await self.stop()
+                    } else { await self.receive(.utterance(value), from:loop) }
+                }
+            }
+            whisperStream = stream
+            try mic.start(.pcm16 { [weak stream] data in stream?.append(data) })
+            return
+        }
         guard let recognizer else {
             try await SpeechPipeline.requestPermissions()
             try Task.checkCancellation()
@@ -506,10 +554,22 @@ final class SessionController: ObservableObject {
                     if let phrase = candidate, pilotWindow.needsModel(phrase) {
                         pilotReport = ""
                         do {
-                            let scores = try await PIInterpreter.scores(phrase, engine: piEngine, examples: piExamples, file: piFile)
+                            let scores: [String:Double]
+                            let engine = piEngine
+                            piFeedback = piTitle + " · analyse…"
+                            if engine == 5 && !rehearsing {
+                                guard let phone, let jpeg = try await phone.observe(includeImage:true).jpeg else {
+                                    throw PIAsset.Issue("iCTRL · image indisponible")
+                                }
+                                guard intentTicket == ticket, isRunning else { return }
+                                let image = try PIAsset.thumbnail(jpeg)
+                                scores = try await PIAsset.interpret(phrase,image:image)
+                            } else {
+                                scores = try await PIInterpreter.scores(phrase,engine:engine,examples:piExamples,file:piFile)
+                            }
                             let end = ProcessInfo.processInfo.systemUptime
                             guard intentTicket == ticket, self.loop === loop, isRunning, !Task.isCancelled else { return }
-                            guard end - now < 8, !bare || end < pilotWindow.deadline else {
+                            guard end - now < (engine >= 4 ? 25 : 8), !bare || end < pilotWindow.deadline else {
                                 piFeedback = "Réponse tardive ignorée."
                                 return
                             }
@@ -543,6 +603,11 @@ final class SessionController: ObservableObject {
             } else { text = raw }
             utterances.append(text)
             log.add("heard: \(text)")
+            if rehearsing {
+                pilotReport = "Essai sans geste · " + text
+                show(.listening, "Simulation", heard: "")
+                return
+            }
             await loop.handle(utterance: text)
         case .failed(let reason):
             log.add("speech failed: \(reason)")
@@ -553,7 +618,7 @@ final class SessionController: ObservableObject {
 
     /// Sends text through the loop as if it had been spoken. For tests.
     func inject(utterance text: String) async {
-        guard let loop, !text.isEmpty else { return }
+        guard !rehearsing, let loop, !text.isEmpty else { return }
         utterances.append(text)
         log.add("injected: \(text)")
         await loop.handle(utterance: text)
@@ -561,7 +626,7 @@ final class SessionController: ObservableObject {
 
     /// Sends an unfinished transcript through the loop as if the user were still speaking. For tests.
     func inject(partial text: String) async {
-        guard let loop, !text.isEmpty else { return }
+        guard !rehearsing, let loop, !text.isEmpty else { return }
         if phase == .listening { show(.listening, "Listening", heard: text) }
         await loop.handle(partial: text)
     }

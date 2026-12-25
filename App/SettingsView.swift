@@ -43,10 +43,25 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.6.3 · build 16").font(.caption)
+                    Text("Stardive PI 1.7.0 · build 17").font(.caption)
                     NavigationLink("Mémoire PI 1.5") { VideoBookView() }
                     Toggle("Local uniquement · 0 appel IA externe", isOn: $session.localOnly)
-                    Text("Au prochain Talk, ce mode impose Pilote et Apple Speech sur l’appareil. Les modèles distants sont désactivés. Activez Interprétation souple pour choisir votre interprète local.").font(.footnote)
+                    Text("Au prochain Talk, ce mode utilise Pilote et la voix locale choisie. Les modèles distants sont désactivés. Activez Interprétation souple pour choisir votre interprète local.").font(.footnote)
+                    NavigationLink("Diagnostic iCTRL et gestes") { PIConnectionView() }
+                    if session.localOnly {
+                        NavigationLink("Voix locale · " + (session.piVoice == "apple" ? "Apple Speech" : "Whisper")) {
+                            Form {
+                                Picker("Voix",selection:$session.piVoice) {
+                                    Text("Apple Speech").tag("apple")
+                                    Text("Whisper · Français").tag("fr")
+                                    Text("Whisper · Español").tag("es")
+                                    Text("Whisper · English").tag("en")
+                                }
+                                PIAssetPicker(kind:"Whisper")
+                                Text("Whisper.cpp · fichier ggml multilingue .bin, tiny ou base conseillé. Parlez puis marquez 0,7 s de silence. Pendant le décodage, la parole peut être perdue.").font(.footnote)
+                            }.navigationTitle("Voix locale")
+                        }.disabled(!session.canConfigure)
+                    }
                     if !session.localOnly {
                         Toggle("Mode vidéo · Pilote", isOn: $session.videoMode)
                     }

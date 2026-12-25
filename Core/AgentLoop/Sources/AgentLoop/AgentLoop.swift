@@ -282,9 +282,9 @@ public actor AgentLoop {
             runOnPhone(.home, heard: heard)
         case .scrollDown:
             // Content further down comes into view when the finger moves up.
-            runOnPhone(.swipe(.up), heard: heard)
+            runOnPhone(piSwipe(up:true), heard: heard)
         case .scrollUp:
-            runOnPhone(.swipe(.down), heard: heard)
+            runOnPhone(piSwipe(up:false), heard: heard)
         }
     }
 
@@ -294,6 +294,14 @@ public actor AgentLoop {
         emit(.acting(action, detail: heard))
         startWork {
             await self.performLocal(action)
+        }
+    }
+
+    private func piSwipe(up: Bool) -> Action {
+        switch config.piRotation {
+        case 1: return up ? .swipe(.left) : .swipe(.right)
+        case 2: return up ? .swipe(.right) : .swipe(.left)
+        default: return up ? .swipe(.up) : .swipe(.down)
         }
     }
 
@@ -511,8 +519,8 @@ public actor AgentLoop {
                     }
                     let action: Action
                     switch step {
-                    case "descendre": action = .swipe(.up)
-                    case "remonter": action = .swipe(.down)
+                    case "descendre": action = piSwipe(up:true)
+                    case "remonter": action = piSwipe(up:false)
                     default:
                         let target = try await videoTarget(step, on: screen)
                         guard try owns(turn) else { throw CancellationError() }

@@ -2,6 +2,7 @@ import Foundation
 
 /// Limits and timings of an `AgentLoop`.
 public struct AgentLoopConfig: Sendable {
+    public var piRotation = 0
     public var videoMode = false
     /// Phone actions one task may perform before it is stopped with an error.
     public var maxActions: Int
