@@ -112,7 +112,10 @@ public enum VideoSpeech {
     static func playback(_ text: String) -> Media? {
         if let original = media(text) { return original }
         switch LocalCommand.normalised(text) {
-        case "mets moi le clip en grand", "mets le clip en grand", "mets la video en grand",
+        case "agrandi la video", "agrandit la video", "agrandis lecran", "agrandi lecran",
+             "agrandit lecran", "agrandir lecran", "agrandis l ecran", "agrandit l ecran",
+             "agrandi l ecran", "agrandis ecran", "agrandi ecran", "agrandit ecran",
+             "mets moi le clip en grand", "mets le clip en grand", "mets la video en grand",
              "agrandis le clip", "passe en plein ecran", "plein ecran video", "grand ecran",
              "pantalla completa", "full screen", "fullscreen": return .expand
         case "pause video", "mets le clip en pause", "pause la video", "pausa", "pause video playback": return .pause
@@ -129,13 +132,40 @@ public enum VideoSpeech {
             .split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         switch intent {
         case .expand: return ["plein ecran", "plein ecran (f)", "full screen", "fullscreen", "full screen (f)", "fullscreen (f)", "pantalla completa", "pantalla completa (f)"].contains(name)
-        case .pause: return ["pause", "pause (k)", "mettre en pause", "pausa", "pausa (k)"].contains(name)
+        case .pause: return ["pause", "pause (k)", "mettre en pause", "mettre en pause (k)", "suspendre la lecture", "pausa", "pausa (k)"].contains(name)
         case .skip: return ["ignorer la publicite", "ignorer les annonces", "passer l'annonce", "ignorer l'annonce", "passer la publicite", "passer les annonces", "saltar anuncio", "saltar anuncios", "skip ad", "skip ads"].contains(name)
         }
     }
 
+    static func targetIssue(_ text: String, on screen: Observation) -> String? {
+        let app = screen.appBundleID.lowercased()
+        guard VideoBook.apps.prefix(2).contains(app) else {
+            return "Touchez Safari ou YouTube pour placer le lecteur au premier plan."
+        }
+        let webVideo = app == VideoBook.apps[0] && screen.elements.contains { element in
+            let address = element.label.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !address.contains(" "), !address.contains("@") else { return false }
+            let host = URL(string: address.contains("://") ? address : "https://" + address)?.host
+            return host == "youtube.com" || host?.hasSuffix(".youtube.com") == true || host == "youtu.be"
+        }
+        let title = webVideo ? "YouTube dans Safari" : VideoBook.title(app)
+        if screen.keyboardVisible { return "\(title) · fermez le clavier." }
+        guard let intent = playback(text) else { return "Commande vidéo inconnue." }
+        let hits = screen.elements.filter { $0.kind == "Button" && matches(intent, label: $0.label) }
+        guard !hits.isEmpty else { return "\(title) · bouton absent. Touchez la vidéo pour afficher les commandes." }
+        guard hits.count == 1, let hit = hits.first, hit.editorKind == nil else {
+            return "\(title) · cible ambiguë. Gardez un seul lecteur visible."
+        }
+        guard hit.width > 0, hit.height > 0, hit.x >= 0, hit.y >= 0,
+              Double(hit.x) + Double(hit.width) / 2 < Double(screen.width),
+              Double(hit.y) + Double(hit.height) / 2 < Double(screen.height) else {
+            return "\(title) · cible hors écran. Agrandissez la fenêtre."
+        }
+        return nil
+    }
+
     static func button(_ text: String, on screen: Observation) -> ScreenElement? {
-        guard !screen.keyboardVisible,
+        guard targetIssue(text, on: screen) == nil,
               ["com.apple.mobilesafari", "com.google.ios.youtube"].contains(screen.appBundleID.lowercased()),
               let intent = playback(text) else { return nil }
         let hits = screen.elements.filter { $0.kind == "Button" && matches(intent, label: $0.label) }

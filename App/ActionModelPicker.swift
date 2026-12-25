@@ -7,6 +7,12 @@ struct ActionModelPicker: View {
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
 
+    @State private var customModelID = ""
+    private var validModelID: Bool {
+        let id = customModelID
+        return id.count <= 160 && !id.lowercased().contains("sk-") &&
+            id.range(of: #"^[a-zA-Z0-9][a-zA-Z0-9._-]*/[a-zA-Z0-9][a-zA-Z0-9._:-]*$"#, options: .regularExpression) != nil
+    }
     private var searching: Bool { !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -14,6 +20,14 @@ struct ActionModelPicker: View {
             List {
                 if !searching {
                     preferences
+                    Section("Mon modèle · OpenRouter") {
+                        TextField("organisation/modèle", text: $customModelID)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        Text("Identifiant public uniquement, jamais de clé. Le modèle doit accepter les images et les commandes Stardive. Les données d’écran peuvent être transmises. Compatibilité et tarifs à vérifier.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                        Button("Utiliser cet identifiant") { choose(.model(customModelID)) }
+                            .disabled(!validModelID || session.localOnly)
+                    }
                 }
                 if catalog.failed {
                     Button {

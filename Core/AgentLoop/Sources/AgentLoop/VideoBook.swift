@@ -93,7 +93,12 @@ public struct VideoBook: Codable, Sendable, Equatable {
     }
     public func match(_ phrase: String, app: String) -> Rule? {
         let key = LocalCommand.normalised(phrase)
-        return rules.first { $0.enabled && $0.app == app && $0.phrase == key }
+        if let exact = rules.first(where: { $0.app == app && $0.phrase == key }) {
+            return exact.enabled ? exact : nil
+        }
+        // Never reinterpret a disabled alias or redirect a shortcut across apps.
+        guard Self.apps.prefix(2).contains(app), ["agrandi", "agrandit"].contains(key) else { return nil }
+        return rules.first { $0.enabled && $0.app == app && $0.phrase == "agrandis" && $0.steps == ["plein écran"] }
     }
     public mutating func record(_ id: UUID, sent: Bool) {
         guard rules.contains(where: { $0.id == id }) else { return }
