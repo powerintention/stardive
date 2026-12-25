@@ -67,6 +67,10 @@ final class SessionController: ObservableObject {
     @Published var piPriority = UserDefaults.standard.bool(forKey:"piPriority") {
         didSet { UserDefaults.standard.set(piPriority,forKey:"piPriority") }
     }
+    @Published var actOnly = UserDefaults.standard.bool(forKey:"act.only") {
+        didSet { UserDefaults.standard.set(actOnly,forKey:"act.only") }
+    }
+    private var actSession = false
     let actMission = ACTMission()
     @Published var actStamp:Date?
     @Published var piPractice = false
@@ -201,7 +205,8 @@ final class SessionController: ObservableObject {
         heard = ""
         let startup = Task {
             strictLocal = localOnly
-            rehearsing = strictLocal && piPractice && listening
+            actSession = strictLocal && actOnly && !piPractice && listening
+            rehearsing = strictLocal && (piPractice || actSession) && listening
             let model: (any ActionModel)?
             if strictLocal {
                 model = nil
@@ -568,12 +573,22 @@ final class SessionController: ObservableObject {
                 if strictLocal, case .command(let phrase) = decision, ACTMoment.matches(phrase) {
                     let date = Date()
                     actStamp = date
-                    actMission.run(date,practice:rehearsing)
+                    actMission.run(date,practice:rehearsing && !actSession)
                     pilotAccepted += 1
                     pilotReport = "ACT · décision locale"
                     utterances.append(phrase)
                     refreshPilot()
                     show(.listening,"ACT TIME Live",heard:"")
+                    return
+                }
+                if actSession {
+                    if case .command(let word) = decision, ACTMoment.stops(word) {
+                        actMission.cancel()
+                        await stop()
+                        return
+                    }
+                    refreshPilot()
+                    pilotReport = "ACT seul · dites « Pilote, ACT TIME Live »"
                     return
                 }
                 if strictLocal && pilotFlexible && piEngine != 0 {

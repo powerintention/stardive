@@ -1,6 +1,7 @@
 import AgentLoop
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 @MainActor final class ACTMission: ObservableObject {
     @Published var note = ""
@@ -89,6 +90,11 @@ struct ACTMissionEditor:View {
     @State private var slot=ACTMoment(.now).bh ?? 1
     @State private var draft=ACTRule()
     @State private var saved=false
+    @State private var importing=false
+    @State private var exporting=false
+    @State private var result=""
+    @State private var proposal:ACTPlan?
+    @State private var document=ACTDocument()
     var body:some View {
         Section("Mission par Bi-Hour") {
             Picker("Créneau",selection:$slot) {
@@ -109,8 +115,56 @@ struct ACTMissionEditor:View {
         }.onAppear { draft=ACTMission.read(slot) }
         .onChange(of:slot) { _,v in draft=ACTMission.read(v); saved=false }
         .onChange(of:draft) { _,_ in saved=false }
+        exchange
         Section("Journal sur cet appareil · 50 entrées") {
+            if !model.history.isEmpty {
+                ShareLink(item:model.history.joined(separator:"\n")) { Text("Partager le journal · contient vos intentions") }
+            }
             ForEach(Array(model.history.enumerated()),id:\.offset) { _,entry in Text(entry).font(.footnote) }
+        }
+    }
+}
+private struct ACTDocument:FileDocument {
+    static var readableContentTypes:[UTType] { [.json] }
+    var data=Data()
+    init() {}
+    init(configuration:ReadConfiguration) throws { data=configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration:WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents:data) }
+}
+extension ACTMissionEditor {
+    private var exchange:some View {
+        Section("Master · piloes.act.v1") {
+            Button("Exporter le brouillon JSON sans autorisation") {
+                do {
+                    document.data=try ACTPlan(bh:slot,rule:draft).data()
+                    _=try ACTPlan.preview(document.data)
+                    exporting=true
+                } catch { result="Vérifiez le titre, le chemin et le lien." }
+            }.fileExporter(isPresented:$exporting,document:document,contentType:.json,defaultFilename:"ACT-BH\(slot)") { response in
+                if case .success = response { result="Export enregistré" }
+                else { result="Export interrompu" }
+            }
+            Button("Lire une proposition JSON") { proposal=nil; result=""; importing=true }
+                .fileImporter(isPresented:$importing,allowedContentTypes:[.json]) { selection in
+                    do {
+                        let url=try selection.get()
+                        let scope=url.startAccessingSecurityScopedResource()
+                        defer { if scope { url.stopAccessingSecurityScopedResource() } }
+                        let handle=try FileHandle(forReadingFrom:url)
+                        defer { try? handle.close() }
+                        proposal=try ACTPlan.preview(handle.read(upToCount:16385) ?? Data())
+                    } catch { result="Import interrompu ou JSON invalide. Aucune modification." }
+                }
+            if let p=proposal {
+                Text("BH\(p.bh) · \(p.rule.title) · \(p.rule.minutes) min\n\(p.rule.node)\n\(p.rule.link)").textSelection(.enabled)
+                if slot == p.bh {
+                    Button("Remplacer le brouillon en aperçu") {
+                        draft=p.rule; proposal=nil; saved=false; result="Vérifiez puis enregistrez cette BH."
+                    }
+                } else { Text("Choisissez la BH\(p.bh) dans le sélecteur pour préparer le brouillon.") }
+                Button("Écarter") { proposal=nil }
+            }
+            if !result.isEmpty { Text(result).font(.footnote) }
         }
     }
 }

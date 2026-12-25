@@ -42,3 +42,7 @@ public struct ACTMoment: Sendable {
         ["act time live","act time","act temps live","acte time live","a c t time live","act time laive","temps actuel"].contains(LocalCommand.normalised(phrase))
     }
 }
+
+extension ACTMoment {
+    public static func stops(_ phrase:String) -> Bool { LocalCommand(utterance:phrase) == .stop }
+}

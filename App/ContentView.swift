@@ -34,6 +34,9 @@ struct ContentView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if session.localOnly && session.piPractice { Text("ESSAI VOCAL · aucun geste").foregroundStyle(.orange) }
+                    if session.localOnly && session.actOnly && !session.piPractice {
+                        Text("ACT seul · sans iCTRL · seules les missions autorisées sont exécutées").foregroundStyle(.teal)
+                    }
                     if let stamp = session.actStamp { ACTLive(stamp:stamp); ACTMissionStatus(model:session.actMission) }
                     ModelPickers()
                         .disabled(!session.canConfigure)
@@ -72,7 +75,7 @@ struct ContentView: View {
 
             if session.canConfigure && session.localOnly {
                 if session.piPractice {
-                    Button("Quitter l’essai et rétablir les gestes au prochain Talk") {
+                    Button("Quitter l’essai vocal") {
                         session.piPractice = false
                     }
                 } else if !session.problem.isEmpty {

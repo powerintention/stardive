@@ -26,3 +26,32 @@ public struct ACTRule: Codable, Equatable, Sendable {
         return nil
     }
 }
+public struct ACTPlan: Codable, Sendable {
+    public let schema:String
+    public let bh:Int
+    public let rule:ACTRule
+    public init(bh:Int,rule:ACTRule) {
+        schema="piloes.act.v1"
+        self.bh=bh
+        var copy=rule
+        copy.permission=0
+        self.rule=copy
+    }
+    public func data() throws -> Data {
+        let encoder=JSONEncoder()
+        encoder.outputFormatting=[.prettyPrinted,.sortedKeys,.withoutEscapingSlashes]
+        return try encoder.encode(self)
+    }
+    public static func preview(_ data:Data) throws -> ACTPlan {
+        guard data.count <= 16384 else { throw Issue.invalid }
+        let p=try JSONDecoder().decode(ACTPlan.self,from:data)
+        let r=p.rule
+        guard p.schema == "piloes.act.v1", (1...8).contains(p.bh),
+              (1...120).contains(r.minutes), (0...100).contains(r.floor),
+              !r.title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+              r.title.count <= 160, r.node.count <= 512,
+              r.link.isEmpty || r.destination != nil else { throw Issue.invalid }
+        return ACTPlan(bh:p.bh,rule:r)
+    }
+    enum Issue:Error { case invalid }
+}

@@ -43,10 +43,12 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.8.1 · build 23").font(.caption)
+                    Text("Stardive PI 1.8.2 · build 24").font(.caption)
                     NavigationLink("⏳ ACT TIME Live") {
                         Form {
                             ACTLive(stamp:nil)
+                            Toggle("ACT seul sans iCTRL",isOn:$session.actOnly).disabled(!session.canConfigure)
+                            Text("Activez Local uniquement. L’essai vocal reste prioritaire et simule tout. En ACT seul, les commandes d’écran ordinaires sont suspendues.").font(.footnote)
                             ACTMissionEditor(model:session.actMission)
                             Text("En mode Local uniquement, dites « Pilote, ACT TIME Live ». Test possible en essai vocal sans iCTRL. Les minutes entières indiquent le temps restant dans la tranche, hors contraintes de votre agenda.")
                         }.navigationTitle("PILOES")
