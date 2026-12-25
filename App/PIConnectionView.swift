@@ -13,25 +13,32 @@ struct PIConnectionView: View {
     @AppStorage("piSparse") private var sparse = false
     @State private var trial: Task<Void,Never>?
     @State private var report = ""
-    @MainActor private func probe(_ name: String, _ operation: () async throws -> String) async {
-        guard session.canConfigure, !Task.isCancelled else { return }
+    @discardableResult @MainActor private func probe(_ name: String, _ operation: () async throws -> String) async -> Bool {
+        guard session.canConfigure, !Task.isCancelled else { return false }
         let previous = report
         report = previous + "\n\(name) en cours…"
         let start = ProcessInfo.processInfo.systemUptime
         let result: String
+        var ok = true
         do { result = try await operation() }
-        catch { result = "Échec · " + RunnerClient.diagnosticError(error) }
-        guard !Task.isCancelled else { return }
+        catch { ok = false; result = "Échec · " + RunnerClient.diagnosticError(error) }
+        guard !Task.isCancelled else { return false }
         let ms = Int((ProcessInfo.processInfo.systemUptime - start) * 1000)
         report = previous + "\n\(name) · \(ms) ms · " + result
+        return ok
     }
 
     @MainActor private func isolate(_ key: RunnerCredentials) async {
         report = "Lecture seule · mesures successives"
-        await probe("device_info") { try await RunnerClient(credentials:key).diagnosticDevice() }
+        let ready = await probe("device_info") { try await RunnerClient(credentials:key).diagnosticDevice() }
+        guard ready else {
+            if !Task.isCancelled { report += "\nArrêt avant les captures · vérifiez l’accès local iCTRL." }
+            return
+        }
         await probe("Éléments seuls") {
             let frame = try await RunnerClient(credentials:key).observe(includeImage:false)
-            return "\(frame.elements.count) éléments · \(frame.width)×\(frame.height) pt\n" + VideoSpeech.adReport(frame)
+            let buttons = PIAffordances(frame)
+            return "\(frame.elements.count) éléments · \(frame.width)×\(frame.height) pt\nLecture \(buttons.play ? "oui":"—") · Pause \(buttons.pause ? "oui":"—") · Plein écran \(buttons.expand ? "oui":"—")\n" + VideoSpeech.adReport(frame)
         }
         await probe("JPEG seul") { try await RunnerClient(credentials:key).diagnosticJPEG() }
         var summary: (() throws -> String)?
@@ -43,6 +50,67 @@ struct PIConnectionView: View {
         guard !Task.isCancelled else { return }
         if let summary { await probe("Rapport") { try summary() } }
         else { report += "\nRapport combiné indisponible" }
+    }
+
+    private enum Trial { case isolate, compare, vision }
+
+    @MainActor private func schedule(_ mode: Trial) {
+        guard trial == nil, !busy, session.canConfigure else { return }
+        trial = Task { @MainActor in
+            defer { trial = nil }
+            guard let stored = SecretStore.get(.runner),
+                  let key = try? JSONDecoder().decode(RunnerCredentials.self, from: Data(stored.utf8)) else {
+                report = "Appairage absent."
+                return
+            }
+            report = "Dans 5 s · affichez le lecteur et gardez Stardive visible."
+            let start = ContinuousClock.now
+            do {
+                try await Task.sleep(nanoseconds:5_000_000_000)
+                try Task.checkCancellation()
+                let elapsed = start.duration(to: .now).components
+                let seconds = Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+                if let reason = RunnerClient.trialBlock(elapsed:seconds, available:session.canConfigure) {
+                    report = reason
+                    return
+                }
+                let client = RunnerClient(credentials:key)
+                switch mode {
+                case .isolate:
+                    await isolate(key)
+                case .compare:
+                    report = "Comparaison en cours…"
+                    do {
+                        let frame = try await client.diagnosticObservation()
+                        try Task.checkCancellation()
+                        report = try VideoSpeech.trial(frame)
+                    } catch RunnerError.invalidResponse(let detail) where detail.hasPrefix("Screen and runner dimensions disagree.") {
+                        try Task.checkCancellation()
+                        report = RunnerClient.diagnosticError(RunnerError.invalidResponse(detail)) + "\nRepères séparés · aucun geste."
+                        await probe("Nouvelle lecture sans image") {
+                            let frame = try await client.observe(includeImage:false)
+                            return try VideoSpeech.trial(frame)
+                        }
+                    }
+                case .vision:
+                    report = "Capture JPEG locale…"
+                    let data = try await client.diagnosticImage()
+                    try Task.checkCancellation()
+                    guard session.canConfigure else { report = "Talk actif · diagnostic arrêté."; return }
+                    let image = try PIAsset.thumbnail(data)
+                    report = "JPEG reçu · analyse Qwen en cours…"
+                    let scores = try await PIAsset.interpret("Sur cette image, identifie uniquement le bouton central de lecture ou pause du lecteur vidéo. Triangle visible = play, deux barres visibles = pause, sinon unknown. Aucune exécution.", image:image)
+                    try Task.checkCancellation()
+                    let labels = ["play":"Lecture", "pause":"Pause"]
+                    let label = scores.keys.first.flatMap { labels[$0] } ?? "indéterminé"
+                    report = "Qwen · image seule · bouton estimé · \(label) · \(Int((scores.values.max() ?? 0)*100)) % · aucun geste"
+                }
+            } catch {
+                if Task.isCancelled { report = "Annulé" }
+                else if let issue = error as? PIAsset.Issue { report = issue.localizedDescription }
+                else { report = "Lecture impossible · " + RunnerClient.diagnosticError(error) }
+            }
+        }
     }
 
     var body: some View {
@@ -102,37 +170,13 @@ struct PIConnectionView: View {
                     Button("Annuler") { trial?.cancel(); report = "Annulé" }
                 } else {
                     Text("Diagnostic détaillé · deux captures locales successives. Masquez vos données privées. Seuls les compteurs et les erreurs sont affichés.")
-                    Button("Isoler la lecture · dans 5 s") {
-                        trial = Task { @MainActor in
-                            defer { trial = nil }
-                            guard let stored = SecretStore.get(.runner), let key = try? JSONDecoder().decode(RunnerCredentials.self,from:Data(stored.utf8)) else {
-                                report = "Appairage absent."; return
-                            }
-                            report = "Diagnostic dans 5 s · gardez le même écran."
-                            let start = ProcessInfo.processInfo.systemUptime
-                            do { try await Task.sleep(nanoseconds:5_000_000_000) } catch { return }
-                            guard !Task.isCancelled else { return }
-                            guard session.canConfigure, ProcessInfo.processInfo.systemUptime - start < 7 else { report = "Essai expiré."; return }
-                            await isolate(key)
-                        }
-                    }.disabled(busy || !session.canConfigure)
-                    Button("Comparer dans 5 s · lecture seule") {
-                        trial = Task { @MainActor in
-                            defer { trial = nil }
-                            guard let stored = SecretStore.get(.runner), let key = try? JSONDecoder().decode(RunnerCredentials.self,from:Data(stored.utf8)) else {
-                                report = "Appairage absent."; return
-                            }
-                            report = "Placez Safari ou YouTube au premier plan."
-                            let start = Date()
-                            do {
-                                try await Task.sleep(nanoseconds:5_000_000_000)
-                                guard session.canConfigure, Date().timeIntervalSince(start) < 7 else { report = "Essai expiré."; return }
-                                let screen = try await RunnerClient(credentials:key).diagnosticObservation()
-                                try Task.checkCancellation()
-                                report = try VideoSpeech.trial(screen)
-                            } catch { report = Task.isCancelled ? "Annulé" : "Lecture impossible · " + RunnerClient.diagnosticError(error) }
-                        }
-                    }.disabled(busy || !session.canConfigure)
+                    Button("Isoler la lecture · dans 5 s") { schedule(.isolate) }
+                        .disabled(busy || !session.canConfigure)
+                    Button("Comparer dans 5 s · lecture seule") { schedule(.compare) }
+                        .disabled(busy || !session.canConfigure)
+                    Text("Vision locale · une capture de tout l’écran après 5 s, jusqu’à 20 s en cas de retard. Masquez vos données. Qwen indique le bouton visible, sans geste. Modèle GGUF et mmproj requis.")
+                    Button("Tester Qwen · image seule dans 5 s") { schedule(.vision) }
+                        .disabled(busy || !session.canConfigure)
                 }
                 Text(report).textSelection(.enabled)
             }.onDisappear { trial?.cancel() }

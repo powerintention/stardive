@@ -46,6 +46,20 @@ extension RunnerClient {
         return "\(w)×\(h) pt"
     }
 
+    public static func trialBlock(elapsed: Double, available: Bool) -> String? {
+        guard available else { return "Talk actif ou en transition · arrêtez Talk puis réessayez." }
+        guard elapsed >= 5, elapsed < 20 else {
+            return "Capture annulée · fenêtre de 20 s dépassée ou horloge incohérente. Gardez Stardive visible."
+        }
+        return nil
+    }
+
+    /// Independent JPEG for local classification only. No element coordinates.
+    public func diagnosticImage() async throws -> Data {
+        let reply = try await screenshotReply()
+        return try Self.decodeJPEG(reply["data"]?.stringValue).data
+    }
+
     public func diagnosticJPEG() async throws -> String {
         let reply = try await screenshotReply()
         let w = reply["point_width"]?.doubleValue ?? 0
@@ -54,6 +68,10 @@ extension RunnerClient {
     }
 
     static func inspectJPEG(_ encoded: String?) throws -> String {
+        try decodeJPEG(encoded).description
+    }
+
+    private static func decodeJPEG(_ encoded: String?) throws -> (data: Data, description: String) {
         guard let encoded, let data = Data(base64Encoded: encoded), !data.isEmpty else {
             throw RunnerError.invalidResponse("screenshot returned no base64 image data")
         }
@@ -64,6 +82,6 @@ extension RunnerClient {
               CGImageSourceGetStatusAtIndex(source, 0) == .statusComplete else {
             throw RunnerError.invalidResponse("JPEG illisible")
         }
-        return "\(data.count) octets · \(image.width)×\(image.height) px"
+        return (data, "\(data.count) octets · \(image.width)×\(image.height) px")
     }
 }

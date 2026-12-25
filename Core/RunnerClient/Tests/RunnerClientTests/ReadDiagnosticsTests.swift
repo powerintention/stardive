@@ -3,6 +3,22 @@ import XCTest
 @testable import RunnerClient
 
 final class ReadDiagnosticsTests: XCTestCase {
+    func testDelayedWake() {
+        for t in [5.0, 7, 9.5, 19.99] { XCTAssertNil(RunnerClient.trialBlock(elapsed:t, available:true)) }
+    }
+
+    func testExpiredOrBusy() {
+        for t in [4.0, 20, 50, Double.nan] { XCTAssertNotNil(RunnerClient.trialBlock(elapsed:t, available:true)) }
+        XCTAssertTrue(RunnerClient.trialBlock(elapsed:5, available:false)?.contains("Talk") == true)
+    }
+
+    func testIPadWindowMismatch() {
+        let detail = RunnerClient.sizeConflict(744, 1133, 727, 1133)
+        let message = RunnerClient.diagnosticError(RunnerError.invalidResponse(detail))
+        XCTAssertTrue(message.contains("744.0×1133.0"))
+        XCTAssertTrue(message.contains("727.0×1133.0"))
+    }
+
     func testSizeConflictIncludesBothSizes() {
         let detail = RunnerClient.sizeConflict(1024, 768, 512, 768)
         let message = RunnerClient.diagnosticError(RunnerError.invalidResponse(detail))
