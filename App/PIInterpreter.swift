@@ -93,7 +93,11 @@ struct PILocalSettings: View {
             if session.piEngine != 0 {
                 Stepper("Seuil · \(session.pilotThreshold) %", value: $session.pilotThreshold, in: 10...100, step: 5)
                 Text("Similarité pour PI, probabilités pour Core ML ou estimation par le modèle. Écart minimum entre deux scores de 10 points.").font(.footnote)
-                if session.piEngine == 1 { editor }
+                if session.piEngine >= 2 {
+                    Toggle("Mes expressions avant le modèle",isOn:$session.piPriority)
+                    Text("Après les règles de Pilote, une expression exacte enregistrée évite le modèle et la capture pour l’interprétation. Deux actions pour la même expression bloquent la demande.").font(.footnote)
+                }
+                if session.piEngine == 1 || session.piPriority { editor }
                 if session.piEngine == 2 { importer }
                 if session.piEngine >= 4 {
                     PIAssetPicker(kind:"GGUF")
@@ -109,9 +113,12 @@ struct PILocalSettings: View {
                     Task {
                         defer { busy = false }
                         do {
-                            let scores = try await PIInterpreter.scores(trial, engine: session.piEngine, examples: draft, file: session.piFile)
+                            let personal = PIIntent.priority(trial,examples:draft,enabled:session.piPriority && session.piEngine >= 2)
+                            let scores:[String:Double]
+                            if let personal { scores = personal }
+                            else { scores = try await PIInterpreter.scores(trial, engine: session.piEngine, examples: draft, file: session.piFile) }
                             let command = PIIntent.resolve(scores, threshold: session.pilotThreshold) ?? "aucune action"
-                            message = "Interprète seul · \(command) · \(Int((scores.values.max() ?? 0)*100)) %"
+                            message = (personal == nil ? "Interprète seul" : "PI · expression exacte du brouillon") + " · \(command) · \(Int((scores.values.max() ?? 0)*100)) %"
                         } catch { message = error.localizedDescription }
                     }
                 }.disabled(trial.isEmpty)

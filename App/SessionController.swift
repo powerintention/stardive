@@ -64,6 +64,9 @@ final class SessionController: ObservableObject {
     @Published var voiceProcessing = UserDefaults.standard.bool(forKey: "piVoiceProcessing") {
         didSet { UserDefaults.standard.set(voiceProcessing, forKey: "piVoiceProcessing") }
     }
+    @Published var piPriority = UserDefaults.standard.bool(forKey:"piPriority") {
+        didSet { UserDefaults.standard.set(piPriority,forKey:"piPriority") }
+    }
     @Published var piPractice = false
     private var rehearsing = false
     @Published var piRotation = UserDefaults.standard.integer(forKey:"piRotation") {
@@ -208,7 +211,7 @@ final class SessionController: ObservableObject {
             try Task.checkCancellation()
             await island.start(.init(phase: .thinking, label: "Starting", heard: ""))
             try Task.checkCancellation()
-            show(.thinking, "iCTRL · connexion…", heard: "")
+            show(.thinking, rehearsing ? "Essai sans iCTRL…" : "iCTRL · connexion…", heard: "")
             let phone: RunnerClient
             if rehearsing { phone = RunnerClient(credentials:nil) }
             else { phone = try await connectRunner() }
@@ -569,7 +572,11 @@ final class SessionController: ObservableObject {
                             let scores: [String:Double]
                             let engine = piEngine
                             piFeedback = piTitle + " · analyse…"
-                            if engine == 5 && !rehearsing {
+                            let personal = PIIntent.priority(phrase,examples:piExamples,enabled:piPriority && engine >= 2)
+                            let source = personal == nil ? piTitle : "PI · correspondance exacte"
+                            if let personal {
+                                scores = personal
+                            } else if engine == 5 && !rehearsing {
                                 guard let phone, let jpeg = try await phone.observe(includeImage:true).jpeg else {
                                     throw PIAsset.Issue("iCTRL · image indisponible")
                                 }
@@ -588,10 +595,10 @@ final class SessionController: ObservableObject {
                             let score = Int((scores.values.max() ?? 0) * 100)
                             guard let chosen = PIIntent.resolve(scores, threshold: pilotThreshold) else {
                                 filteredCount += 1
-                                piFeedback = "\(piTitle) · \(score) % · inconnue, ambiguë ou sous le seuil"
+                                piFeedback = "\(source) · \(score) % · inconnue, ambiguë ou sous le seuil"
                                 return
                             }
-                            piFeedback = "\(piTitle) · \(score) % → \(chosen)"
+                            piFeedback = "\(source) · \(score) % → \(chosen)"
                             decision = pilotWindow.receive("Pilote, " + chosen, now: end)
                         } catch {
                             if intentTicket == ticket { piFeedback = "\(piTitle) · \(error.localizedDescription)" }

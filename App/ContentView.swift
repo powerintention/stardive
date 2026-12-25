@@ -69,6 +69,18 @@ struct ContentView: View {
                 .padding(.horizontal, 20)
             }
 
+            if session.canConfigure && session.localOnly {
+                if session.piPractice {
+                    Button("Quitter l’essai et rétablir les gestes au prochain Talk") {
+                        session.piPractice = false
+                    }
+                } else if !session.problem.isEmpty {
+                    Button("Tester la voix sans iCTRL ni geste") {
+                        session.piPractice = true
+                        Task { await session.start() }
+                    }
+                }
+            }
             if !session.problem.isEmpty {
                 Text(session.problem)
                     .font(.footnote)

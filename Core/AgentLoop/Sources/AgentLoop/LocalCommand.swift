@@ -318,3 +318,19 @@ public enum PIIntent {
         return commands[best.key]
     }
 }
+
+extension PIIntent {
+    // nil means defer to the user's selected model. Preserve collisions for resolve().
+    public static func priority(_ text:String, examples:String, enabled:Bool) -> [String:Double]? {
+        guard enabled, eligible(text) else { return nil }
+        let query = LocalCommand.normalised(text, keepDis:true)
+        var matches = [String:Double]()
+        for line in examples.split(separator:"\n").prefix(500) {
+            let pair = line.split(separator:"=",maxSplits:1)
+            guard pair.count == 2, commands[String(pair[0])] != nil,
+                  LocalCommand.normalised(String(pair[1]),keepDis:true) == query else { continue }
+            matches[String(pair[0])] = 1
+        }
+        return matches.isEmpty ? nil : matches
+    }
+}

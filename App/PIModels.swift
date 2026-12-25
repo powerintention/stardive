@@ -87,7 +87,7 @@ struct PIAssetPicker: View {
                 ForEach(choices.keys.sorted(),id:\.self) { k in
                     Text((choices[k] ?? "") + " · " + String(k.prefix(4))).tag(k)
                 }
-            }.onChange(of:selected) { _, value in UserDefaults.standard.set(value,forKey:"piAsset"+kind) }
+            }.onChange(of:selected) { _, value in message = ""; UserDefaults.standard.set(value,forKey:"piAsset"+kind) }
             Button("Importer · " + kind) { importing = true }
                 .fileImporter(isPresented:$importing,allowedContentTypes:[.data]) { result in
                     guard case .success(let url) = result else { return }
@@ -106,6 +106,22 @@ struct PIAssetPicker: View {
                         } catch { message = error.localizedDescription }
                     }
                 }
+            if kind == "Whisper" && !selected.isEmpty {
+                Button("Vérifier le chargement sans micro") {
+                    busy = true
+                    message = "Chargement local…"
+                    Task {
+                        defer { busy = false }
+                        do {
+                            let start = ProcessInfo.processInfo.systemUptime
+                            let stream = try PIWhisper(language:"fr",report:{ _ in },deliver:{ _,_ in })
+                            let backend = try await stream.prepare()
+                            let ms = Int((ProcessInfo.processInfo.systemUptime - start)*1000)
+                            message = backend + " · chargé en " + String(ms) + " ms. Transcription à tester dans Talk."
+                        } catch { message = error.localizedDescription }
+                    }
+                }
+            }
             if !selected.isEmpty {
                 Button("Retirer la copie · " + kind,role:.destructive) { removing = true }
                     .confirmationDialog("Retirer la copie locale de \(choices[selected] ?? kind) ?",isPresented:$removing,titleVisibility:.visible) {
