@@ -2,7 +2,7 @@ enum PIWeb42 {
     static let script = #"""
 ;(()=>{
 if(window.PIPilot42||!document.body)return
-const $=id=>document.getElementById(id),norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
+const $=id=>document.getElementById(id),norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/œ/g,'oe').replace(/[^a-z0-9]+/g,' ').trim()
 const fields={base:'sjdbx',fmw:'sjframe',fonction:'sjfunction',ring:'sjry',node:'sjix',mode:'sjmx',slice:'sjsx'}
 const rings=['1','2','3','4','4p5','5','6','7','8']
 let nodes=[]
@@ -74,6 +74,7 @@ function context(){
 }
 function signature(){return JSON.stringify(context())}
 function render(){
+ cargoView()
  const c=context()
  ui('where').textContent=c.node+' · '+(current()?.label||'HTML')+' · '+phase
  ui('trail').textContent=Object.entries(c.dimensions).map(([k,v])=>k+' '+v).join(' · ')+(route.length?'\n'+route.map((n,i)=>i===step?'['+n.key+']':n.key).join(' → '):'')
@@ -159,11 +160,110 @@ function locate(query){
   }
   ui('hits').append(b)
  }
+ if(key&&found.length===1){ui('hits').children[0].click();if(box.hidden)return tell('Repère localisé · '+found[0].name)}
  return tell(found.length+' repère(s). Touche un résultat pour le localiser.')
 }
+const modules={
+ 'memoire des paths':['pathsBtn23','paths23'],'memoire des builds':['build40','lab40'],'podcast':['cast41','pod41'],'episodes':['loop42','cycle42'],'portefeuille':['rsi43','cycle42'],'activites':['multi38','mix38'],'maintenant':['now29','focus29'],'guide':['guide28','guideView28'],'memoire collaborative':['mem21','memory21'],'conseil des 11':['board19','council'],'connexions':['reg16','registry'],'quetes':['hubBtn','hub'],'croiser les ressources':['multiBtn','multi'],'decouper une ressource':['sliceBtn','slice13'],'conjuguer les fmw':['composeBtn','compose'],'radar':['radar','pro'],'prevu et vecu':['learn33','review33'],'quatre dimensions':['go25','four25'],'historique':['history44','hub44'],'fil de l intention':['trail30','scene30']
+}
+let moduleName=''
+function visit(key){
+ const ids=modules[key]
+ if(!ids)return locate(key)
+ const btn=$('sj'+ids[0]),dest=$('sj'+ids[1])
+ if(!btn||btn.disabled||!dest)return tell('Module indisponible sur cette page.')
+ if(dest.hidden||!dest.getClientRects().length)btn.click()
+ const target=$('sj'+ids[1])
+ if(!target||target.hidden||!target.getClientRects().length)return tell('Ouverture non confirmée. Ouvre la section Master.')
+ target.scrollIntoView({block:'start'});moduleName=key;open(false);return tell('Module visible · '+key,true)
+}
+const cargo=document.createElement('details')
+cargo.innerHTML=`<summary>3 🍇 Resources · A → B</summary>
+<small>Texte, JSON ou fichier. Les transferts restent dans cette session. Utilise Partager pour en conserver une copie.</small>
+<label>Message ou données<textarea id="payload" maxlength="100000" placeholder="Colle du texte ou un objet JSON"></textarea></label>
+<div class="row"><button id="take">Prendre ici</button><button id="takeGoal">Prendre l’intention</button><button id="takeNote">Prendre le brouillon</button></div>
+<p id="carry"></p><div class="row"><button id="deliver">Déposer ici</button><button id="empty">Détacher</button></div>
+<label>Ressources du Node<select id="inbox"></select></label>
+<div class="row"><button id="relay">Reprendre</button><button id="read">Lire</button><button id="use">Vers l’intention</button><button id="resourceShare">Vers SHARE</button></div>
+<small id="preview"></small>`
+ui('goal').parentElement.parentElement.before(cargo)
+const deposits=new Map()
+let packet=null,seq=0
+function cargoView(){
+ const key=current()?.key||'page'
+ ui('carry').textContent=packet?packet.name+' · '+packet.from+' → '+key+' · '+packet.size+' octets':'Aucune ressource en transit'
+ const rows=deposits.get(key)||[],list=ui('inbox'),old=list.value
+ list.replaceChildren()
+ for(const p of rows)list.add(new Option(p.name+' · de '+p.from,String(p.id)))
+ if(rows.length)list.value=rows.some(p=>String(p.id)===old)?old:String(rows.at(-1).id)
+}
+function take(text,name='Message',size=0,token=''){
+ if(typeof text!=='string'||(!text.trim()&&!token)||text.length>100000)return tell('Ressource vide ou trop longue.')
+ if(text.trim()&&(/^[\[{]/.test(text.trim())||name.toLowerCase().endsWith('.json'))){
+  try{JSON.parse(text);if(name==='Message')name='JSON'}catch{return tell('JSON invalide. Vérifie les données.')}
+ }
+ if(packet)return tell('Une ressource est déjà en transit. Dépose-la ou détache-la.')
+ packet={id:++seq,from:current()?.key||'page',name,text,size:size||new TextEncoder().encode(text).length,token,when:new Date().toISOString()}
+ cargo.open=true;cargoView();return tell('En transit · '+name,true)
+}
+function deposit(){
+ if(!packet)return tell('Choisis une ressource.')
+ const key=current()?.key||'page',rows=deposits.get(key)||[]
+ if(rows.some(p=>p.id===packet.id))return tell('Déjà présent sur ce Node.')
+ if(Array.from(deposits.values()).reduce((a,r)=>a+r.length,0)>=64)return tell('Limite de 64 dépôts pour cette session.')
+ rows.push({...packet,to:key,at:new Date().toISOString()});deposits.set(key,rows)
+ const name=packet.name;packet=null;cargo.open=true;cargoView();ui('inbox').value=String(rows.at(-1).id)
+ return tell(name+' · déposé sur '+key,true)
+}
+function selected(){return (deposits.get(current()?.key||'page')||[]).find(p=>String(p.id)===ui('inbox').value)}
+function consume(op){
+ const p=selected()
+ if(!p)return tell('Aucune ressource sélectionnée sur ce Node.')
+ if(op==='relay'){
+  if(packet)return tell('Détache la ressource en transit avant de reprendre celle-ci.')
+  return take(p.text,p.name,p.size,p.token)
+ }
+ if(!p.text.trim()&&p.token)return tell('Fichier original · utilise 3 Resources dans Stardive puis Partager le fichier.')
+ if(op==='use'){
+  if(p.text.length>1600||ui('goal').value.trim())return tell('Libère l’intention et limite le texte à 1 600 caractères.')
+  ui('goal').value=p.text;ui('goal').oninput()
+ }else if(op==='share'){
+  ui('send').open=true;ui('note').value=p.text
+ }else{ui('payload').value=p.text;cargo.open=true}
+ return tell(p.name+' · '+p.from+' → '+p.to,true)
+}
+ui('take').onclick=()=>take(ui('payload').value)
+ui('takeGoal').onclick=()=>take(ui('goal').value,'Intention')
+ui('takeNote').onclick=()=>take(ui('note').value,'Brouillon')
+ui('deliver').onclick=deposit
+ui('empty').onclick=()=>{packet=null;cargoView();tell('Ressource détachée.')}
+ui('relay').onclick=()=>consume('relay')
+ui('read').onclick=()=>consume('read')
+ui('use').onclick=()=>consume('use')
+ui('resourceShare').onclick=()=>consume('share')
+function extraction(){
+ const p=selected()
+ return {version:1,context:context(),actionContext:receipt?.context||null,feedback,action:receipt?.evidence||'',draft:ui('note').value,resource:p||null,transit:packet?.name||null,journal:history.slice(-12)}
+}
+
 function run(raw){
  const q=norm(raw).replace(/^pilote /,'')
  open()
+ if(q.startsWith('ouvre '))return visit(q.slice(6))
+ if(['prends la ressource','prends le message'].includes(q))return take(ui('payload').value)
+ if(q==='prends le brouillon')return take(ui('note').value,'Brouillon')
+ if(q==='prends l intention')return take(ui('goal').value,'Intention')
+ if(['depose ici','depose la ressource','livre ici'].includes(q))return deposit()
+ if(q==='reprends la ressource')return consume('relay')
+ if(q==='lis la ressource')return consume('read')
+ if(q==='prepare la ressource')return consume('share')
+ if(q==='transporte la ressource'){
+  if(!packet||!route.length||step+1>=route.length||stamp!==signature())return tell('Prépare le trajet et prends la ressource.')
+  const target=route.at(-1)
+  run('parcours master')
+  if(!route.length||current()!==target)return tell('Trajet interrompu. Ressource conservée en transit.')
+  return deposit()
+ }
  if(['suivant','suivante','enchaine','etape suivante','passe a la suite','continue'].includes(q)){
   if(phase==='trajet')return advance()
   if(phase==='feedback'){ui('fb').open=true;return tell('Quel résultat as-tu observé ? Dis « réussi » ou « bloqué ».')}
@@ -178,7 +278,7 @@ function run(raw){
   return latest
  }
  if(['contexte','ou suis je','pourquoi','bilan'].includes(q)){
-  const c=context();return tell([new Date().toLocaleString('fr-FR'),c.node,phase,c.goal,c.live,c.dest?'Cible '+c.dest:''].filter(Boolean).join(' · '))
+  const c=context();return tell([new Date().toLocaleString('fr-FR'),c.node,moduleName,phase,c.goal,c.live,c.dest?'Cible '+c.dest:''].filter(Boolean).join(' · '))
  }
  if(['action','compose','composer','lance mon intention'].includes(q))return execute('composer')
  if(['prompt','cree un prompt','creer un prompt'].includes(q))return execute('prompt')
@@ -210,7 +310,7 @@ ui('search').oninput=()=>locate(ui('search').value)
 ui('do').onclick=()=>{run(ui('cmd').value);ui('cmd').value=''}
 ui('cmd').onkeydown=e=>{if(e.key==='Enter')ui('do').click()}
 for(const [k,q] of Object.entries({next:'suivant',all:'parcours master',here:'contexte',action:'compose',prompt:'prompt',ok:'réussi',fail:'bloqué',save:'mémorise la routine',restore:'reprends la routine'}))ui(k).onclick=()=>run(q)
-ui('send').insertAdjacentHTML('afterbegin','')
+
 const prepare=document.createElement('button');prepare.textContent='Préparer le bilan';prepare.onclick=draft;ui('note').before(prepare)
 ui('copy').onclick=async()=>{try{await navigator.clipboard.writeText(ui('note').value);tell('Copié.')}catch{ui('note').select();tell('Texte sélectionné. Copie-le manuellement.')}}
 ui('share').onclick=async()=>{if(!ui('note').value.trim())return tell('Brouillon vide.');try{await navigator.share({text:ui('note').value});tell('Retour du partage.')}catch{tell('Partage annulé ou indisponible. Utilise Copier.')}}
@@ -225,7 +325,7 @@ ui('export').onclick=()=>{
 ui('lessons').onchange=()=>run(ui('lessons').value)
 ui('goal').value=$('sjgoal44')?.value||''
 if($('sky41'))$('sky41').style.display='none'
-window.PIPilot42={run,path,context}
+window.PIPilot42={run,path,context,take,extraction}
 render()
 })()
 """#
