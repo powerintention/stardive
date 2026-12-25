@@ -28,6 +28,9 @@ struct PIMissionInput: View {
     @FocusState private var focus: Bool
     var body: some View {
         if enabled {
+            if let brief = session.piBrief {
+                Button("Master · " + brief.target) { goal = brief.target }
+            }
             HStack {
                 TextField("Texte à trouver",text:$goal).focused($focus).textFieldStyle(.roundedBorder)
                 if launch != nil {

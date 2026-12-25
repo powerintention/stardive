@@ -10,6 +10,8 @@ import StardiveProtocol
 /// One voice session: microphone and speech in, actions on the phone, Dynamic Island out.
 @MainActor
 final class SessionController: ObservableObject {
+    @Published var piBrief: PIBrief?
+    @Published var piReceipt: PIReceipt?
     @Published var piPocket: (api:PIPocket,id:String)? = nil
     typealias Phase = StardiveActivityAttributes.Phase
 
@@ -245,6 +247,16 @@ final class SessionController: ObservableObject {
                 config.piSeconds = defaults.object(forKey:"piDuration") as? Int ?? 90
                 config.piNavigate = defaults.bool(forKey:"piNav")
                 config.piMinimum = pilotThreshold
+                if let brief = piBrief {
+                    let engine = piPocket == nil ? "GGUF" : "PocketPal"
+                    config.piReceipt = { [weak self] goal,date,seen,gestures,calls in
+                        guard PINavigator.goal("mission trouve "+brief.target) == goal else { return }
+                        let result = PIReceipt(brief,date:date,seen:seen,gestures:gestures,calls:calls,engine:engine)
+                        Task { @MainActor [weak self] in
+                            if self?.piBrief == brief { self?.piReceipt = result }
+                        }
+                    }
+                }
                 if let connection = piPocket {
                     config.piPlan = { prompt in try await connection.api.decide(prompt,modelID:connection.id) }
                 } else if defaults.bool(forKey:"piNeedsPocket") {

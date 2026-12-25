@@ -546,6 +546,8 @@ public actor AgentLoop {
             }
             if let plan = config.piPlan, let goal = PINavigator.goal(assignment.spoken) {
                 let start = clock.now()
+                var detected = false
+                defer { config.piReceipt?(goal,start,detected,turn.metrics.actions,turn.metrics.modelCalls) }
                 let cap = max(1,min(20,config.piBudget))
                 let seconds = Double(max(10,min(300,config.piSeconds)))
                 var visited = Set<[String]>()
@@ -559,6 +561,7 @@ public actor AgentLoop {
                         throw TaskFailure.phone("Mission · écran illisible ou contexte modifié.")
                     }
                     if view.found(goal) {
+                        detected = true
                         let done = ReplyEvents()
                         done.add(.action(.done(summary:"Cible visible · \(pass) geste(s).")))
                         done.end(.success(()))

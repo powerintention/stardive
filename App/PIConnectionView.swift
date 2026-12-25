@@ -47,6 +47,7 @@ struct PIConnectionView: View {
                 }.disabled(busy || !session.canConfigure)
                 Text(status)
             }
+            NavigationLink("Master · missions PILOES") { PIBriefView() }.disabled(!session.canConfigure)
             PIMissionSettings().disabled(!session.canConfigure)
             Section("Recherche locale · texte à l’écran") {
                 Toggle("Chercher par défilement",isOn:$find)
