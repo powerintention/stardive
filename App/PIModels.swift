@@ -143,18 +143,28 @@ struct PIAssetPicker: View {
     }
 }
 
+enum PIVocabulary {
+    static func hint(_ language:String) -> String {
+        let prefs = UserDefaults.standard
+        guard prefs.bool(forKey:"piHintEnabled") else { return "" }
+        return String((prefs.string(forKey:"piHint."+language) ?? "").prefix(180)).trimmingCharacters(in:.whitespacesAndNewlines)
+    }
+}
+
 final class PIWhisper: @unchecked Sendable {
     private let capture = DispatchQueue(label:"pi.capture",qos:.userInitiated)
     static let decode = DispatchQueue(label:"pi.decode",qos:.userInitiated)
     private let slots = DispatchSemaphore(value:3)
     private let path:String
     private let language:String
+    private let hint:String
     private let deliver:@Sendable (String,Bool) -> Void
     private let report:@Sendable (String) -> Void
     private var segmenter:PISegmenter
     init(language:String,report:@escaping @Sendable(String)->Void,deliver:@escaping @Sendable (String,Bool) -> Void) throws {
         self.path = try PIAsset.location(PIAsset.selected("Whisper")).path
         self.language = language
+        self.hint = PIVocabulary.hint(language)
         self.deliver = deliver
         self.report = report
         let prefs = UserDefaults.standard
@@ -182,7 +192,7 @@ final class PIWhisper: @unchecked Sendable {
                 let begin = ProcessInfo.processInfo.systemUptime
                 guard begin-stamp < 4 else { self.report("Whisper · attente trop longue, phrase ignorée"); return }
                 var out = [CChar](repeating:0,count:2048)
-                let status = pi_speech(self.path,self.language,input,Int32(input.count),&out,2048)
+                let status = pi_speech_prompt(self.path,self.language,input,Int32(input.count),&out,2048,self.hint)
                 let end = ProcessInfo.processInfo.systemUptime
                 if status != 0 { self.deliver("Whisper · échec \(status). Vérifiez le fichier .bin multilingue.",true); return }
                 guard end-stamp < 8 else { self.report("Whisper · résultat tardif ignoré"); return }

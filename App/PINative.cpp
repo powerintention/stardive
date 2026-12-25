@@ -34,7 +34,7 @@ void pi_release_voice() {
     if(voice) whisper_free(voice);
     voice = nullptr;
 }
-int pi_speech(const char *path,const char *language,const int16_t *audio,int count,char *output,int capacity) try {
+int pi_speech_prompt(const char *path,const char *language,const int16_t *audio,int count,char *output,int capacity,const char *hint) try {
     std::lock_guard<std::mutex> guard(speechLock);
     if(!prepare(path,voiceGPU)) return 1;
     std::vector<float> samples(count);
@@ -42,6 +42,7 @@ int pi_speech(const char *path,const char *language,const int16_t *audio,int cou
     auto p = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
     p.n_threads=3; p.no_context=true; p.single_segment=true; p.no_timestamps=true;
     p.language=language; p.translate=false; p.print_progress=false; p.print_realtime=false;
+    if(hint && *hint) p.initial_prompt=hint;
     p.temperature_inc=0; p.suppress_nst=true;
     if(whisper_full(voice,p,samples.data(),count)!=0) {
         if(!voiceGPU || !prepare(path,false) || whisper_full(voice,p,samples.data(),count)!=0) return 2;
@@ -108,3 +109,7 @@ int pi_intent(const char *path,const char *projector,const char *text,const uint
     if(answer.empty() || answer.size()>=capacity) return 8;
     snprintf(output,capacity,"%s",answer.c_str()); return 0;
 } catch(...) {return 9;}
+
+int pi_speech(const char *path,const char *language,const int16_t *audio,int count,char *output,int capacity) {
+    return pi_speech_prompt(path,language,audio,count,output,capacity,nullptr);
+}
