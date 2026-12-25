@@ -67,6 +67,7 @@ final class SessionController: ObservableObject {
     @Published var piPriority = UserDefaults.standard.bool(forKey:"piPriority") {
         didSet { UserDefaults.standard.set(piPriority,forKey:"piPriority") }
     }
+    let actMission = ACTMission()
     @Published var actStamp:Date?
     @Published var piPractice = false
     private var rehearsing = false
@@ -278,6 +279,7 @@ final class SessionController: ObservableObject {
     }
 
     func stop() async {
+        actMission.cancel()
         if let startup {
             startup.cancel()
             await recognizer?.stop()
@@ -566,8 +568,9 @@ final class SessionController: ObservableObject {
                 if strictLocal, case .command(let phrase) = decision, ACTMoment.matches(phrase) {
                     let date = Date()
                     actStamp = date
+                    actMission.run(date,practice:rehearsing)
                     pilotAccepted += 1
-                    pilotReport = "ACT · lecture locale"
+                    pilotReport = "ACT · décision locale"
                     utterances.append(phrase)
                     refreshPilot()
                     show(.listening,"ACT TIME Live",heard:"")

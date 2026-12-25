@@ -43,10 +43,11 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.8.0 · build 22").font(.caption)
+                    Text("Stardive PI 1.8.1 · build 23").font(.caption)
                     NavigationLink("⏳ ACT TIME Live") {
                         Form {
                             ACTLive(stamp:nil)
+                            ACTMissionEditor(model:session.actMission)
                             Text("En mode Local uniquement, dites « Pilote, ACT TIME Live ». Test possible en essai vocal sans iCTRL. Les minutes entières indiquent le temps restant dans la tranche, hors contraintes de votre agenda.")
                         }.navigationTitle("PILOES")
                     }
