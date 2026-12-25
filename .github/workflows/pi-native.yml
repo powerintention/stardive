@@ -1,0 +1,51 @@
+name: PI on-device runtimes
+on:
+  push:
+    branches: [pi/native-170]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-26-intel
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select the newest installed Xcode
+        timeout-minutes: 4
+        run: |
+          set -euo pipefail
+          ls -d /Applications/Xcode*.app
+          XCODE=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Match the deployment target to the runner SDK when needed
+        run: |
+          set -euo pipefail
+          SDK=$(xcodebuild -showsdks | awk '/-sdk iphoneos/ {sub(/iphoneos/, "", $NF); print $NF}' | sort -V | tail -n 1)
+          WANT=$(awk '/deploymentTarget:/ {f=1; next} f && /iOS:/ {gsub(/"/, "", $2); print $2; exit}' project.yml)
+          echo "Newest iOS SDK: $SDK ; project deployment target: $WANT"
+          if [ "$(printf '%s\n%s\n' "$SDK" "$WANT" | sort -V | head -n 1)" != "$WANT" ]; then
+            echo "SDK $SDK is older than deployment target $WANT: building with IPHONEOS_DEPLOYMENT_TARGET=$SDK"
+            sed -i '' "s/iOS: \"$WANT\"/iOS: \"$SDK\"/" project.yml
+            grep -n -A1 deploymentTarget project.yml
+          fi
+
+      - uses: actions/cache/restore@v4
+        id: libs
+        with:
+          path: PINative
+          key: pi-arm64-v1-${{ hashFiles('tools/pi-build.sh') }}
+      - run: bash tools/pi-build.sh
+        if: steps.libs.outputs.cache-hit != 'true'
+      - uses: actions/cache/save@v4
+        if: steps.libs.outputs.cache-hit != 'true'
+        with:
+          path: PINative
+          key: pi-arm64-v1-${{ hashFiles('tools/pi-build.sh') }}
+      - run: |
+          git ls-files Core App | grep -E 'Protocol|Speech|Action.swift|Phone|RunnerClient' 
