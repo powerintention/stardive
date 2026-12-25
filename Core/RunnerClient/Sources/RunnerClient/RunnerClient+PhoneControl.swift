@@ -10,6 +10,15 @@ extension RunnerClient: PhoneControl {
         try await readFrame(includeImage: includeImage, detailed: false)
     }
 
+    public func namedGesture(_ kind:String, x:Double, y:Double) async throws {
+        guard ["hold","double"].contains(kind), x.isFinite, y.isFinite, x >= 0, y >= 0 else {
+            throw RunnerError.invalidResponse("Geste invalide")
+        }
+        try Task.checkCancellation()
+        _ = try await call(kind == "hold" ? "long_press" : "double_tap",
+            ["x":.number(x),"y":.number(y),"bundle_id":.string("com.apple.mobilesafari"),"settle":false])
+    }
+
     public func diagnosticObservation() async throws -> Observation {
         try await readFrame(includeImage: true, detailed: true)
     }

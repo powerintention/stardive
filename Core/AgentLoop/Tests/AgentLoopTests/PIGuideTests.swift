@@ -1,0 +1,58 @@
+import XCTest
+import StardiveProtocol
+@testable import AgentLoop
+
+final class PIGuideTests:XCTestCase {
+    func screen(_ name:String,_ size:String = "Plein écran") -> Observation {
+        Observation(jpeg:nil,width:900,height:500,elements:[
+            ScreenElement(index:1,kind:"Button",label:name,x:50,y:350,width:40,height:40),
+            ScreenElement(index:2,kind:"Button",label:size,x:700,y:350,width:40,height:40)
+        ],appBundleID:"com.apple.mobilesafari")
+    }
+    func testClosedPlans() {
+        XCTAssertEqual(PIGuide.plan("Affiche les commandes puis passe la pub ensuite lecture et plein écran"),[.reveal,.skip,.start,.expand])
+        XCTAssertEqual(PIGuide.plan("descends 6 fois"),Array(repeating:.down,count:6))
+        for bad in ["pause puis lecture","ne lance pas la vidéo","lecture puis acheter","descends 7 fois","play puis play"] {
+            XCTAssertNil(PIGuide.plan(bad))
+        }
+    }
+    func testStableTarget() {
+        let s = screen("Lecture")
+        XCTAssertEqual(PIGuide.start.decide(s),.tap(1))
+        XCTAssertEqual(PIGuide.pause.decide(s),.satisfied)
+        XCTAssertEqual(PIGuide.reveal.decide(screen("Show controls")),.tap(1))
+        XCTAssertEqual(PIGuide.reveal.decide(screen("Vidéo")),.missing)
+        XCTAssertEqual(PIGuide.start.decide(screen("Lecture","Pause")),.blocked)
+        XCTAssertEqual(PIGuide.skip.decide(screen("Ignorer")),.missing)
+        XCTAssertEqual(PIGuide.skip.decide(screen("Skip ad")),.tap(1))
+        var changed = s
+        changed.elements[0] = ScreenElement(index:1,kind:"Button",label:"Lecture",x:60,y:350,width:40,height:40)
+        XCTAssertFalse(PIGuide.sameTarget(s.elements[0],changed.elements[0]))
+    }
+    func testPointer() {
+        let p = PIPointer("Appui long sur le lien Documentation")
+        var s = screen("Documentation")
+        XCTAssertNil(p?.target(s))
+        s.elements[0] = ScreenElement(index:1,kind:"Link",label:"Documentation",x:50,y:350,width:70,height:40)
+        XCTAssertEqual(p?.target(s)?.index,1)
+        s.keyboardVisible = true
+        XCTAssertNil(p?.target(s))
+        XCTAssertNil(PIPointer("ne clique pas sur le lien Documentation"))
+    }
+    func testGuidedCinema() async {
+        let h = Harness(screen:screen("Lecture")) { $0.videoMode = true; $0.piGuide = true }
+        let middle = screen("Pause")
+        let goal = screen("Pause","Quitter le plein écran")
+        h.phone.react { $0 == .tap(element:1) ? middle : goal }
+        await h.say("mode cinéma")
+        await h.backToListening()
+        XCTAssertEqual(h.phone.performed.values,[.tap(element:1),.tap(element:2)])
+        XCTAssertEqual(h.model.requests.count,0)
+    }
+    func testNoRepeatedGesture() async {
+        let h = Harness(screen:screen("Lecture")) { $0.videoMode = true; $0.piGuide = true }
+        await h.say("mode cinéma")
+        await h.backToListening()
+        XCTAssertEqual(h.phone.performed.values,[.tap(element:1)])
+    }
+}

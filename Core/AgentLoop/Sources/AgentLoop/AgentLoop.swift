@@ -462,6 +462,112 @@ public actor AgentLoop {
         return .done
     }
 
+    private func guideRead(_ base:Observation, image:Bool = false) async throws -> Observation {
+        try Task.checkCancellation()
+        let next = try await onPhone { try await self.phone.observe(includeImage:image) }
+        guard next.appBundleID == base.appBundleID, !next.keyboardVisible,
+              next.width == base.width, next.height == base.height, !next.elements.isEmpty else {
+            throw TaskFailure.phone("Pilote · fenêtre, clavier ou dimensions modifiés. Mission suspendue.")
+        }
+        return next
+    }
+
+    private func guideBatch(_ action:Action?, _ summary:String, on s:Observation, turn:inout Turn) async throws -> BatchEnd {
+        guard try owns(turn) else { throw CancellationError() }
+        let steps = ReplyEvents()
+        if let action {
+            guard RiskGate.risk(of:action,in:s) == nil else { throw TaskFailure.phone("Pilote · cible protégée.") }
+            steps.add(.action(action))
+        } else { steps.add(.action(.done(summary:summary))) }
+        steps.end(.success(()))
+        let count = turn.metrics.actions
+        let result = try await carryOut(steps,decidedFrom:s,askedWhileHearing:nil,turn:&turn)
+        if action != nil && turn.metrics.actions != count+1 { throw TaskFailure.phone("Pilote · geste non transmis.") }
+        return result
+    }
+
+    private func pointerMission(_ p:PIPointer, base:Observation, turn:inout Turn) async throws -> BatchEnd {
+        guard let send = config.piPointer, let hit = p.target(base),
+              turn.metrics.actions < config.maxActions else {
+            throw TaskFailure.phone("Safari · cible absente ou ambiguë. Dites le libellé exact.")
+        }
+        let fresh = try await guideRead(base,image:true)
+        guard try owns(turn), let target = p.target(fresh), PIGuide.sameTarget(hit,target),
+              clock.now().timeIntervalSince(fresh.capturedAt) < 3,
+              RiskGate.risk(of:.tap(element:target.index),in:fresh) == nil else {
+            throw TaskFailure.phone("Safari · cible instable ou protégée.")
+        }
+        if p.kind == "click" {
+            _ = try await guideBatch(.tap(element:target.index),"",on:fresh,turn:&turn)
+        } else {
+            try Task.checkCancellation()
+            try await onPhone { try await send(p.kind,target.centerX,target.centerY) }
+            turn.metrics.actions += 1
+            if turn.firstPerformedAt == nil { turn.firstPerformedAt = clock.now() }
+            unsettledSince = clock.now()
+        }
+        return try await guideBatch(nil,"Safari · geste transmis, effet à vérifier.",on:fresh,turn:&turn)
+    }
+
+    private func guideMission(_ plan:[PIGuide], base:Observation, turn:inout Turn) async throws -> BatchEnd {
+        guard VideoBook.apps.prefix(2).contains(base.appBundleID.lowercased()), !base.keyboardVisible else {
+            throw TaskFailure.phone("Ouvrez Safari ou YouTube et fermez le clavier.")
+        }
+        let began = clock.now()
+        var screen = try await guideRead(base)
+        var reveals = 0
+        for step in plan {
+            var sent = false
+            var complete = false
+            for attempt in 0...8 {
+                try Task.checkCancellation()
+                guard try owns(turn), clock.now().timeIntervalSince(began) < 35 else {
+                    throw TaskFailure.phone("Pilote · délai de mission atteint.")
+                }
+                if step == .up || step == .down {
+                    let before = screen.elements
+                    _ = try await guideBatch(piSwipe(up:step == .down),"",on:screen,turn:&turn)
+                    try await clock.sleep(seconds:0.55)
+                    screen = try await guideRead(base)
+                    let unchanged = before.count == screen.elements.count && zip(before,screen.elements).allSatisfy { PIGuide.sameTarget($0.0,$0.1) }
+                    if unchanged { throw TaskFailure.phone("Défilement · écran inchangé, arrêt après \(turn.metrics.actions) geste(s).") }
+                    complete = true
+                    break
+                }
+                let state = step.decide(screen)
+                if state == .blocked { throw TaskFailure.phone("Pilote · commandes ambiguës ou autre contenu actif.") }
+                if state == .satisfied || (step == .skip && sent && state == .missing) {
+                    complete = true
+                    break
+                }
+                var goal = step
+                if state == .missing && step != .skip && step != .reveal && reveals < 2 && !sent {
+                    goal = .reveal
+                }
+                if !sent, case .tap(let index) = goal.decide(screen), let hit = screen.elements.first(where:{$0.index == index}) {
+                    let fresh = try await guideRead(base,image:true)
+                    guard try owns(turn), clock.now().timeIntervalSince(began) < 35,
+                          case .tap(let next) = goal.decide(fresh),
+                          let target = fresh.elements.first(where:{$0.index == next}),
+                          PIGuide.sameTarget(hit,target), clock.now().timeIntervalSince(fresh.capturedAt) < 3 else {
+                        throw TaskFailure.phone("Pilote · cible modifiée avant le geste.")
+                    }
+                    _ = try await guideBatch(.tap(element:next),"",on:fresh,turn:&turn)
+                    if goal == .reveal { reveals += 1 }
+                    if goal == step { sent = true }
+                    else { reveals = 2 }
+                } else if attempt >= (step == .skip && !sent ? 8 : 2) { break }
+                try await clock.sleep(seconds:step == .skip && !sent ? 1.1 : 0.4)
+                screen = try await guideRead(base)
+            }
+            guard complete else {
+                if sent { throw TaskFailure.phone("Pilote · effet non confirmé, aucun second appui.") }
+                throw TaskFailure.phone(step == .skip ? "Pub · aucun bouton explicite dans le délai." : "Lecteur · commande introuvable. Aucun appui à l’aveugle.")
+            }
+        }
+        return try await guideBatch(nil,"Mission vérifiée · \(plan.count) étape(s).",on:screen,turn:&turn)
+    }
+
     // Re-read controls without an image. Never guess a point or tap to reveal a hidden player.
     private func videoTarget(_ text: String, on initial: Observation) async throws -> (Observation, ScreenElement) {
         var screen = initial
@@ -543,6 +649,14 @@ public actor AgentLoop {
             }
             if book.rules.contains(where: { $0.phrase == LocalCommand.normalised(key) }) {
                 throw TaskFailure.phone("Règle inactive ou autre application. Vérifiez Mémoire PI.")
+            }
+            if config.piGuide {
+                if let pointer = PIPointer(assignment.spoken) {
+                    return try await pointerMission(pointer,base:observation,turn:&turn)
+                }
+                if let plan = PIGuide.plan(assignment.spoken) {
+                    return try await guideMission(plan,base:observation,turn:&turn)
+                }
             }
             if let plan = config.piPlan, let goal = PINavigator.goal(assignment.spoken) {
                 let start = clock.now()

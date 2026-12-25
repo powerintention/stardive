@@ -10,6 +10,8 @@ public struct AgentLoopConfig: Sendable {
     public var piSeconds = 90
     public var piMinimum = 60
     public var piNavigate = false
+    public var piGuide = false
+    public var piPointer: (@Sendable (String,Double,Double) async throws -> Void)?
     public var piCinema = false
     public var piSearchLimit = 0
     public var videoMode = false

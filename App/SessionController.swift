@@ -272,6 +272,10 @@ final class SessionController: ObservableObject {
                 }
             }
             config.piSearchLimit = strictLocal && UserDefaults.standard.bool(forKey:"piFind") ? (UserDefaults.standard.object(forKey:"piFindCap") as? Int ?? 4) : 0
+            config.piGuide = strictLocal && !rehearsing && UserDefaults.standard.bool(forKey:"piGuide40")
+            if config.piGuide {
+                config.piPointer = { kind,x,y in try await phone.namedGesture(kind,x:x,y:y) }
+            }
             config.piCinema = strictLocal && UserDefaults.standard.bool(forKey:"piCinema")
             config.piSparse = strictLocal && UserDefaults.standard.bool(forKey:"piSparse")
             config.videoMode = filteringVideo
@@ -603,9 +607,17 @@ final class SessionController: ObservableObject {
             if filteringVideo {
                 let now = ProcessInfo.processInfo.systemUptime
                 let ticket = UUID()
-                intentTicket = ticket
-                piFeedback = ""
                 var decision = pilotWindow.receive(raw, now: now)
+                // Unrelated audio must not invalidate an in-flight local interpretation.
+                if case .ignored = decision {
+                    if now < pilotWindow.deadline && strictLocal && pilotFlexible && piEngine != 0 && pilotWindow.needsModel(raw) {
+                        if piFeedback.hasSuffix("analyse…") { filteredCount += 1; return }
+                        intentTicket = ticket
+                    }
+                } else {
+                    intentTicket = ticket
+                    piFeedback = ""
+                }
                 if strictLocal, case .command(let phrase) = decision, ACTGates.pauseCommand(phrase) {
                     if !rehearsing || actSession { actMission.pauseAll() }
                     pilotReport = rehearsing && !actSession ? "Simulation · pause des missions" : "Missions ACT suspendues"
@@ -656,10 +668,12 @@ final class SessionController: ObservableObject {
                                 source += " · " + signals.hint
                                 scores = try await PIAsset.interpret(phrase,image:nil,signals:signals)
                             } else if engine == 5 && !rehearsing {
-                                guard let phone, let jpeg = try await phone.observe(includeImage:true).jpeg else {
+                                guard let phone else {
                                     throw PIAsset.Issue("iCTRL · image indisponible")
                                 }
                                 guard intentTicket == ticket, isRunning else { return }
+                                let jpeg = try await phone.diagnosticImage()
+                                guard intentTicket == ticket, self.loop === loop, isRunning, !Task.isCancelled else { return }
                                 let image = try PIAsset.thumbnail(jpeg)
                                 scores = try await PIAsset.interpret(phrase,image:image)
                             } else {

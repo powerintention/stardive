@@ -229,6 +229,7 @@ public struct PilotWindow: Sendable {
     }
 
     public func needsModel(_ text: String) -> Bool {
+        PIPointer(text) == nil && PIGuide.plan(text) == nil &&
         LocalCommand(utterance: text) == nil && VideoSpeech.playback(text) == nil &&
             !aliases.contains(LocalCommand.normalised(text)) && PIIntent.eligible(text)
     }

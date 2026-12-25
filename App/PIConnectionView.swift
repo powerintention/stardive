@@ -7,6 +7,7 @@ struct PIConnectionView: View {
     @EnvironmentObject private var session: SessionController
     @State private var status = ""
     @State private var busy = false
+    @AppStorage("piGuide40") private var guide40 = false
     @AppStorage("piCinema") private var cinema = false
     @AppStorage("piFind") private var find = false
     @AppStorage("piFindCap") private var cap = 4
@@ -156,6 +157,11 @@ struct PIConnectionView: View {
             }.disabled(!session.canConfigure)
             Section("Publicité · YouTube et Safari") {
                 Text("Pendant Talk en mode local avec iCTRL, dites « Pilote, passe la pub » ou « Pilote, ignore les publicités ». Une demande vise une seule publicité. Attendez le bouton explicite de passage. Aucune surveillance en continu.")
+            }
+            Section("Pilote · missions guidées") {
+                Toggle("Missions locales et pointeur",isOn:$guide40).disabled(!session.canConfigure)
+                Text("Au prochain Talk local, ce mode prend la priorité sur Cinéma pour les commandes reconnues. Dites « Pilote, affiche les commandes », « Pilote, mode cinéma », « Pilote, passe la pub dès que possible » ou « Pilote, descends trois fois ». Attente limitée pour une pub, sans surveillance permanente.")
+                Text("Safari · dites « Pilote, appui long sur le lien » ou « Pilote, double clic sur le texte » suivi du libellé exact. Gardez une seule fenêtre et une cible visible. Arrêt par Stop ou « Pilote, arrête ».")
             }
             Section("Mission cinéma · Safari et YouTube") {
                 Toggle("Enchaîner et vérifier en local",isOn:$cinema).disabled(!session.canConfigure)

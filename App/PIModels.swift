@@ -155,7 +155,35 @@ enum PIVocabulary {
 final class PIWhisper: @unchecked Sendable {
     private let capture = DispatchQueue(label:"pi.capture",qos:.userInitiated)
     static let decode = DispatchQueue(label:"pi.decode",qos:.userInitiated)
-    private let slots = DispatchSemaphore(value:3)
+    // One active decode and one replaceable waiting utterance. Never run two native decodes.
+    private let inbox = NSLock()
+    private var waiting: ([Int16],TimeInterval)?
+    private var busy = false
+    private func enqueue(_ input:[Int16]) {
+        inbox.lock()
+        let replaced = waiting != nil
+        waiting = (input,ProcessInfo.processInfo.systemUptime)
+        let launch = !busy
+        busy = true
+        inbox.unlock()
+        if replaced { report("Whisper · file occupée, dernière phrase conservée") }
+        if launch { schedule() }
+    }
+    private func schedule() {
+        Self.decode.async { [weak self] in
+            guard let self else { return }
+            self.inbox.lock()
+            let next = self.waiting
+            self.waiting = nil
+            self.inbox.unlock()
+            if let (input,stamp) = next { self.process(input,stamp) }
+            self.inbox.lock()
+            let again = self.waiting != nil
+            self.busy = again
+            self.inbox.unlock()
+            if again { self.schedule() }
+        }
+    }
     private let path:String
     private let language:String
     private let hint:String
@@ -185,23 +213,20 @@ final class PIWhisper: @unchecked Sendable {
             guard let self else { return }
             let frame = data.withUnsafeBytes { Array($0.bindMemory(to:Int16.self)) }
             guard let input = self.segmenter.receive(frame) else { return }
-            guard self.slots.wait(timeout:.now()) == .success else { self.report("Whisper saturé · phrase ignorée"); return }
-            let stamp = ProcessInfo.processInfo.systemUptime
-            Self.decode.async { [weak self] in
-                guard let self else { return }
-                defer { self.slots.signal() }
-                let begin = ProcessInfo.processInfo.systemUptime
-                guard begin-stamp < 4 else { self.report("Whisper · attente trop longue, phrase ignorée"); return }
-                var out = [CChar](repeating:0,count:2048)
-                let status = pi_speech_prompt(self.path,self.language,input,Int32(input.count),&out,2048,self.hint)
-                let end = ProcessInfo.processInfo.systemUptime
-                if status != 0 { self.deliver("Whisper · échec \(status). Vérifiez le fichier .bin multilingue.",true); return }
-                guard end-stamp < 8 else { self.report("Whisper · résultat tardif ignoré"); return }
-                let text = String(cString:out).trimmingCharacters(in:.whitespacesAndNewlines)
-                self.report("Whisper · décodage \(Int((end-begin)*1000)) ms · attente \(Int((begin-stamp)*1000)) ms" + (text.isEmpty ? " · aucun mot" : ""))
-                if !text.isEmpty { self.deliver(text,false) }
-            }
+            self.enqueue(input)
         }
+    }
+    private func process(_ input:[Int16],_ stamp:TimeInterval) {
+        let begin = ProcessInfo.processInfo.systemUptime
+        guard begin-stamp < 4 else { self.report("Whisper · attente \(Int((begin-stamp)*1000)) ms, phrase ignorée"); return }
+        var out = [CChar](repeating:0,count:2048)
+        let status = pi_speech_prompt(self.path,self.language,input,Int32(input.count),&out,2048,self.hint)
+        let end = ProcessInfo.processInfo.systemUptime
+        if status != 0 { self.deliver("Whisper · échec \(status). Vérifiez le fichier .bin multilingue.",true); return }
+        guard end-stamp < 8 else { self.report("Whisper · résultat tardif ignoré · \(Int((end-stamp)*1000)) ms"); return }
+        let text = String(cString:out).trimmingCharacters(in:.whitespacesAndNewlines)
+        self.report("Whisper · décodage \(Int((end-begin)*1000)) ms · attente \(Int((begin-stamp)*1000)) ms" + (text.isEmpty ? " · aucun mot" : ""))
+        if !text.isEmpty { self.deliver(text,false) }
     }
     deinit { Self.decode.async { pi_release_voice() } }
 }
