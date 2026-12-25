@@ -65,6 +65,12 @@ final class SessionController: ObservableObject {
         didSet { UserDefaults.standard.set(voiceProcessing, forKey: "piVoiceProcessing") }
     }
     private var strictLocal = false
+    @Published var pilotFlexible = UserDefaults.standard.bool(forKey: "piFlexible") {
+        didSet { UserDefaults.standard.set(pilotFlexible, forKey: "piFlexible") }
+    }
+    @Published var pilotThreshold = UserDefaults.standard.object(forKey: "piThreshold") as? Int ?? 60 {
+        didSet { UserDefaults.standard.set(pilotThreshold, forKey: "piThreshold") }
+    }
     @Published var pilotSeconds = UserDefaults.standard.integer(forKey: "piPilotSeconds") {
         didSet { UserDefaults.standard.set(pilotSeconds, forKey: "piPilotSeconds") }
     }
@@ -174,10 +180,10 @@ final class SessionController: ObservableObject {
             config.confirmBeforeTypingAndEnter = confirmTypingAndEnter
             filteringVideo = strictLocal || videoMode
             var aliases = Set<String>()
-            if strictLocal, pilotSeconds > 0, let book = try? VideoStore.shared.update({ _ in }) {
+            if strictLocal, let book = try? VideoStore.shared.update({ _ in }) {
                 aliases = Set(book.rules.filter { $0.enabled }.map { $0.phrase })
             }
-            pilotWindow = PilotWindow(seconds: strictLocal ? pilotSeconds : 0, aliases: aliases)
+            pilotWindow = PilotWindow(seconds: strictLocal ? pilotSeconds : 0, aliases: aliases, flexible: strictLocal && pilotFlexible)
             refreshPilot()
             config.videoMode = filteringVideo
             if filteringVideo { config.startsWhileSpeaking = false }
@@ -305,7 +311,9 @@ final class SessionController: ObservableObject {
     private func makeModel() throws -> any ActionModel {
         let log = log
         func logged(_ model: ChatCompletionsActionModel) -> LoggedActionModel {
-            LoggedActionModel(model: model, log: log)
+            var scored = model
+            if pilotFlexible { scored.minimumConfidence = pilotThreshold }
+            return LoggedActionModel(model: scored, log: log)
         }
         let primary: (any ActionModel)?
         let secondary: (any ActionModel)?

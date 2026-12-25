@@ -187,3 +187,15 @@ final class PilotWindowTests: XCTestCase {
         XCTAssertFalse(VideoSpeech.matches(.resume, label: "Pause"))
     }
 }
+
+extension PilotWindowTests {
+    func testFlexibleOnlyWhenRequested() {
+        var strict = PilotWindow(seconds: 15)
+        var flexible = PilotWindow(seconds: 15, flexible: true)
+        XCTAssertEqual(strict.receive("Pilote, un peu plus bas", now: 1), .command("un peu plus bas"))
+        XCTAssertEqual(flexible.receive("Pilote, un peu plus bas", now: 1), .command("descends"))
+        XCTAssertEqual(flexible.receive("mets ça en pause", now: 3), .command("pause"))
+        XCTAssertEqual(flexible.receive("ne relance pas la vidéo", now: 4), .ignored)
+        XCTAssertEqual(flexible.receive("continue", now: 20), .ignored)
+    }
+}

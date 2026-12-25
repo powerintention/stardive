@@ -58,6 +58,7 @@ public struct ChatCompletionsActionModel: ActionModel {
     }
 
     public let configuration: Configuration
+    public var minimumConfidence: Int? = nil
     private let session: URLSession
 
     public var name: String { configuration.name }
@@ -84,11 +85,12 @@ public struct ChatCompletionsActionModel: ActionModel {
         }
         let session = session
         let configuration = configuration
+        let threshold = minimumConfidence
         let screen = (width: request.observation.width, height: request.observation.height)
         return AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    try await Self.stream(urlRequest, session: session) { event in
+                    try await Self.stream(urlRequest, session: session, minimum: threshold) { event in
                         if case .action(let action) = event {
                             continuation.yield(.action(configuration.coordinates.toScreen(action, width: screen.width, height: screen.height)))
                         } else {
@@ -109,6 +111,13 @@ public struct ChatCompletionsActionModel: ActionModel {
     /// The HTTP request for `request`: a streaming POST with the system prompt, one user message
     /// and the extra body parameters.
     func makeURLRequest(for request: ModelRequest) throws -> URLRequest {
+        var instructions = ActionPrompt.system(coordinates: configuration.coordinates)
+        if minimumConfidence != nil {
+            instructions += """
+
+            Format exception: before any action lines, output exactly one header line "confidence N" replacing N with a decimal from 0 to 1. Estimate how likely the whole proposed batch matches the user's request and the current visible targets. Consider colloquial phrasing and context. Use the lowest confidence among steps. Never infer consent or skip safety checks. Then write ordinary action lines. No markdown.
+            """
+        }
         let text = ActionPrompt.userText(for: request, coordinates: configuration.coordinates)
         let userContent: JSONValue
         if configuration.sendsScreenshot, let jpeg = request.observation.jpeg {
@@ -123,7 +132,7 @@ public struct ChatCompletionsActionModel: ActionModel {
             "model": .string(configuration.model),
             "stream": true,
             "messages": [
-                ["role": "system", "content": .string(ActionPrompt.system(coordinates: configuration.coordinates))],
+                ["role": "system", "content": .string(instructions)],
                 ["role": "user", "content": userContent],
             ],
         ]
@@ -140,13 +149,13 @@ public struct ChatCompletionsActionModel: ActionModel {
 
     // MARK: - Response
 
-    private static func stream(_ urlRequest: URLRequest, session: URLSession, emit: (ModelEvent) -> Void) async throws {
+    private static func stream(_ urlRequest: URLRequest, session: URLSession, minimum: Int?, emit: (ModelEvent) -> Void) async throws {
         let start = ContinuousClock.now
         let (bytes, response) = try await session.bytes(for: urlRequest)
         if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
             throw await httpError(http, body: bytes)
         }
-        try await readEvents(from: bytes, startedAt: start, emit: emit)
+        try await readEvents(from: bytes, startedAt: start, minimum: minimum, emit: emit)
     }
 
     /// Reads an SSE chat-completions stream into events: each action as its line completes,
@@ -154,10 +163,11 @@ public struct ChatCompletionsActionModel: ActionModel {
     static func readEvents<Bytes: AsyncSequence>(
         from bytes: Bytes,
         startedAt start: ContinuousClock.Instant,
+        minimum: Int? = nil,
         emit: (ModelEvent) -> Void
     ) async throws where Bytes.Element == UInt8 {
         var decoder = ServerSentEventDecoder()
-        var reply = ChatCompletionsReply()
+        var reply = ChatCompletionsReply(minimum: minimum)
         for try await byte in bytes {
             guard let payload = decoder.push(byte) else { continue }
             for action in try reply.receive(payload, at: .now - start) { emit(.action(action)) }

@@ -200,8 +200,23 @@ public struct PilotWindow: Sendable {
     public let seconds: Int
     public private(set) var deadline: TimeInterval = 0
     private let aliases: Set<String>
+    private let flexible: Bool
 
-    public init(seconds: Int = 0, aliases: Set<String> = []) {
+    private func interpret(_ text: String) -> String {
+        let key = LocalCommand.normalised(text)
+        guard flexible, !aliases.contains(key) else { return text }
+        switch key {
+        case "plus grand", "en grand", "mets en plein", "agrandis moi la video", "mets moi ca en grand", "passe en grand", "je veux le plein ecran", "mets ca en plein ecran", "plein ecran stp": return "plein écran"
+        case "fais pause", "mets sur pause", "pause le clip", "coupe la lecture", "mets moi ca en pause", "mets la en pause", "mets ca en pause", "stoppe la video": return "pause"
+        case "relance", "relance la video", "remets la video", "continue", "vas y reprends", "c est reparti", "cest reparti", "reprends la video": return "play"
+        case "plus bas", "vers le bas", "va plus bas", "un peu plus bas", "descends un peu", "descend un peu", "fais defiler vers le bas": return "descends"
+        case "plus haut", "vers le haut", "va plus haut", "un peu plus haut", "remonte un peu", "remontes", "fais defiler vers le haut": return "remonte"
+        default: return text
+        }
+    }
+
+    public init(seconds: Int = 0, aliases: Set<String> = [], flexible: Bool = false) {
+        self.flexible = flexible
         self.seconds = Self.durations.contains(seconds) ? seconds : 0
         self.aliases = aliases
     }
@@ -210,12 +225,12 @@ public struct PilotWindow: Sendable {
 
     public mutating func receive(_ raw: String, now: TimeInterval) -> Result {
         let explicit = VideoSpeech.command(raw)
-        guard seconds > 0 else { return explicit.map(Result.command) ?? .ignored }
+        guard seconds > 0 else { return explicit.map { .command(interpret($0)) } ?? .ignored }
         if explicit == nil && VideoSpeech.interruptsCountdown(raw) {
             deadline = now + Double(seconds)
             return .wake
         }
-        let text = explicit ?? raw
+        let text = interpret(explicit ?? raw)
         let local = LocalCommand(utterance: text)
         if local == .stop {
             reset()

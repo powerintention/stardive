@@ -11,6 +11,31 @@ import StardiveProtocol
 struct ChatCompletionsReply {
     private let decoder = JSONDecoder()
     private var parser = ActionLineParser()
+    private var scoreBuffer = ""
+    private var minimum: Int?
+
+    init(minimum: Int? = nil) { self.minimum = minimum }
+
+    private mutating func validated(_ content: String) throws -> String {
+        guard let minimum else { return content }
+        scoreBuffer += content
+        guard let end = scoreBuffer.firstIndex(where: { $0.isNewline }) else {
+            if scoreBuffer.count > 80 { throw ActionModelError.badReply("Score de confiance absent.") }
+            return ""
+        }
+        let fields = scoreBuffer[..<end].split(whereSeparator: { $0.isWhitespace })
+        guard fields.count == 2, fields[0].lowercased() == "confidence",
+              let score = Double(fields[1]), score.isFinite, (0...1).contains(score),
+              (1...100).contains(minimum) else {
+            throw ActionModelError.badReply("Score de confiance absent ou invalide. Action bloquée.")
+        }
+        guard score >= Double(minimum) / 100 else {
+            throw ActionModelError.badReply("Confiance estimée \(score) inférieure au seuil de \(minimum) %. Reformulez.")
+        }
+        self.minimum = nil
+        defer { scoreBuffer = "" }
+        return String(scoreBuffer[scoreBuffer.index(after: end)...])
+    }
     private var receivedPayload = false
     private var firstToken: Duration?
     private var firstAction: Duration?
@@ -52,7 +77,8 @@ struct ChatCompletionsReply {
             let reasoning = choice.delta?.reasoning ?? choice.delta?.reasoningContent ?? ""
             if firstToken == nil, !content.isEmpty || !reasoning.isEmpty { firstToken = elapsed }
             if answerStart.count < 200 { answerStart += content.prefix(200 - answerStart.count) }
-            actions += parser.feed(content)
+            let accepted = try validated(content)
+            actions += parser.feed(accepted)
         }
         if firstAction == nil, !actions.isEmpty { firstAction = elapsed }
         return actions
@@ -77,6 +103,7 @@ struct ChatCompletionsReply {
             guard isComplete || finishReason != nil else {
                 throw ActionModelError.badReply("the stream ended before the reply was complete")
             }
+            guard minimum == nil else { throw ActionModelError.badReply("Score de confiance absent. Action bloquée.") }
             actions = parser.finish()
             if !actions.isEmpty, firstAction == nil { firstAction = elapsed }
             guard firstAction != nil else {

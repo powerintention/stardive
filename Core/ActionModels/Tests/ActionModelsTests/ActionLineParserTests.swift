@@ -116,3 +116,23 @@ final class ActionLineParserTests: XCTestCase {
         XCTAssertEqual(parser.feed("done Tapped 7, typed 8\n"), [.done(summary: "Tapped 7, typed 8")])
     }
 }
+
+final class PIConfidenceTests: XCTestCase {
+    private func feed(_ text: String, to reply: inout ChatCompletionsReply) throws -> [Action] {
+        let payload = try JSONSerialization.data(withJSONObject: ["choices": [["delta": ["content": text]]]])
+        return try reply.receive(String(decoding: payload, as: UTF8.self), at: .zero)
+    }
+
+    func testSplitHeaderAtThreshold() throws {
+        var reply = ChatCompletionsReply(minimum: 60)
+        XCTAssertTrue(try feed("confid", to: &reply).isEmpty)
+        XCTAssertEqual(try feed("ence 0.60\nhome\n", to: &reply).count, 1)
+    }
+
+    func testRejectMissingInvalidOrLowBeforeAction() {
+        for header in ["confidence 0.59", "confidence NaN", "confidence 1.1", "home", "confidence 60", "confidence 0.9 tap 2"] {
+            var reply = ChatCompletionsReply(minimum: 60)
+            XCTAssertThrowsError(try feed(header + "\nhome\n", to: &reply))
+        }
+    }
+}
