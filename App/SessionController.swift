@@ -74,6 +74,28 @@ final class SessionController: ObservableObject {
     @Published var pilotSeconds = UserDefaults.standard.integer(forKey: "piPilotSeconds") {
         didSet { UserDefaults.standard.set(pilotSeconds, forKey: "piPilotSeconds") }
     }
+    @Published var piEngine = UserDefaults.standard.object(forKey: "piEngine") as? Int ?? 0 {
+        didSet { UserDefaults.standard.set(piEngine, forKey: "piEngine") }
+    }
+    @Published var piExamples = UserDefaults.standard.object(forKey: "piExamples") as? String ?? PIIntent.examples {
+        didSet { UserDefaults.standard.set(piExamples, forKey: "piExamples") }
+    }
+    @Published var piPrevious = UserDefaults.standard.object(forKey: "piPrevious") as? String ?? PIIntent.examples {
+        didSet { UserDefaults.standard.set(piPrevious, forKey: "piPrevious") }
+    }
+    @Published var piFiles = UserDefaults.standard.object(forKey: "piFiles") as? [String:String] ?? [:] {
+        didSet { UserDefaults.standard.set(piFiles, forKey: "piFiles") }
+    }
+    @Published var piFile = UserDefaults.standard.object(forKey: "piFile") as? String ?? "" {
+        didSet { UserDefaults.standard.set(piFile, forKey: "piFile") }
+    }
+    var piName: String { piFiles[piFile] ?? "À importer" }
+    var piTitle: String {
+        guard pilotFlexible, PIInterpreter.names.indices.contains(piEngine) else { return "Pilote · règles" }
+        return piEngine == 2 ? "Core ML · " + piName : PIInterpreter.names[piEngine]
+    }
+    private var intentTicket = UUID()
+    @Published private(set) var piFeedback = ""
     private var pilotWindow = PilotWindow()
     @Published private(set) var pilotRemaining = 0
     private func refreshPilot() {
@@ -146,6 +168,7 @@ final class SessionController: ObservableObject {
             isStarting = false
         }
         problem = ""
+        piFeedback = ""
         pilotReport = ""
         filteredCount = 0
         pilotAccepted = 0
@@ -263,6 +286,7 @@ final class SessionController: ObservableObject {
     }
 
     private func detachInput() -> (any SpeechRecognizing)? {
+        intentTicket = UUID()
         pilotWindow.reset()
         refreshPilot()
         speechTask?.cancel()
@@ -469,7 +493,40 @@ final class SessionController: ObservableObject {
         case .utterance(let raw):
             let text: String
             if filteringVideo {
-                let decision = pilotWindow.receive(raw, now: ProcessInfo.processInfo.systemUptime)
+                let now = ProcessInfo.processInfo.systemUptime
+                let ticket = UUID()
+                intentTicket = ticket
+                piFeedback = ""
+                var decision = pilotWindow.receive(raw, now: now)
+                if strictLocal && pilotFlexible && piEngine != 0 {
+                    var candidate: String?
+                    let bare = decision == .ignored
+                    if case .command(let phrase) = decision { candidate = phrase }
+                    if bare && now < pilotWindow.deadline { candidate = raw }
+                    if let phrase = candidate, pilotWindow.needsModel(phrase) {
+                        pilotReport = ""
+                        do {
+                            let scores = try await PIInterpreter.scores(phrase, engine: piEngine, examples: piExamples, file: piFile)
+                            let end = ProcessInfo.processInfo.systemUptime
+                            guard intentTicket == ticket, self.loop === loop, isRunning, !Task.isCancelled else { return }
+                            guard end - now < 8, !bare || end < pilotWindow.deadline else {
+                                piFeedback = "Réponse tardive ignorée."
+                                return
+                            }
+                            let score = Int((scores.values.max() ?? 0) * 100)
+                            guard let chosen = PIIntent.resolve(scores, threshold: pilotThreshold) else {
+                                filteredCount += 1
+                                piFeedback = "\(piTitle) · \(score) % · inconnue, ambiguë ou sous le seuil"
+                                return
+                            }
+                            piFeedback = "\(piTitle) · \(score) % → \(chosen)"
+                            decision = pilotWindow.receive("Pilote, " + chosen, now: end)
+                        } catch {
+                            if intentTicket == ticket { piFeedback = "\(piTitle) · \(error.localizedDescription)" }
+                            return
+                        }
+                    }
+                }
                 refreshPilot()
                 switch decision {
                 case .wake, .sleep:

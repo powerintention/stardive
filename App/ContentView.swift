@@ -47,6 +47,7 @@ struct ContentView: View {
                         Text("Pilote · \(session.pilotAccepted) accepté(s) · \(session.filteredCount) filtré(s) sans commande valide. Le préfixe est retiré à l’affichage.")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
+                    if !session.piFeedback.isEmpty { Text(session.piFeedback).font(.callout) }
                     if !session.pilotReport.isEmpty {
                         Text(session.pilotReport).font(.callout).fixedSize(horizontal: false, vertical: true)
                     }
@@ -115,7 +116,7 @@ struct ModelPickers: View {
     @State private var showingActions = false
 
     private var actionTitle: String {
-        if session.localOnly { return "PI · Pilote local" }
+        if session.localOnly { return session.piTitle }
         return switch session.actionChoice {
         case .automatic: "Automatic"
         case .model(let id): session.actionCatalog.model(id).name
@@ -194,7 +195,7 @@ struct ModelPickers: View {
     }
 
     private var hint: String {
-        if session.localOnly { return "Sur cet appareil · Apple Speech et Pilote. Pour changer de modèle, arrêtez Talk puis désactivez Local uniquement dans Réglages." }
+        if session.localOnly { return "Sur cet appareil · Apple Speech et Pilote. Interprète sélectionné · \(session.piTitle). Réglages accessibles après Stop." }
         if session.videoMode { return "Pilote · les commandes vidéo reconnues sont traitées localement. Les autres peuvent solliciter le modèle sélectionné. Arrêtez Talk pour changer de modèle." }
         if session.isRunning { return "Stop the session to change models." }
         switch session.voiceChoice {

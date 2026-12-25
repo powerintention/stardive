@@ -221,6 +221,10 @@ public struct PilotWindow: Sendable {
         self.aliases = aliases
     }
 
+    public func needsModel(_ text: String) -> Bool {
+        LocalCommand(utterance: text) == nil && VideoSpeech.playback(text) == nil &&
+            !aliases.contains(LocalCommand.normalised(text)) && PIIntent.eligible(text)
+    }
     public mutating func reset() { deadline = 0 }
 
     public mutating func receive(_ raw: String, now: TimeInterval) -> Result {
@@ -248,5 +252,69 @@ public struct PilotWindow: Sendable {
         }
         // Preserve the prefixed path for teaching and unknown-command diagnostics.
         return explicit.map(Result.command) ?? .ignored
+    }
+}
+
+public enum PIIntent {
+    public static let commands = ["expand":"plein écran", "pause":"pause", "play":"play",
+                                  "down":"descends", "up":"remonte"]
+    public static let examples = """
+    expand=affiche en grand
+    expand=je veux voir le clip en grand
+    expand=agrandis le lecteur
+    pause=fige la vidéo
+    pause=arrête la lecture
+    pause=fais une pause
+    play=reprenons la vidéo
+    play=remets le clip
+    play=reprends la lecture
+    down=descends la page
+    down=montre la suite
+    down=fais défiler plus bas
+    up=remonte la page
+    up=reviens plus haut
+    up=montre le début
+    """
+    public static func eligible(_ text: String) -> Bool {
+        let words = LocalCommand.normalised(text, keepDis: true).split(separator: " ").map(String.init)
+        let excluded: Set<String> = ["ne","pas","jamais","sans","aucun","annule","non","ni","puis","ensuite","et","ou","not","dont","never","send","envoie","supprime","achete","valide","confirme","paie"]
+        return !words.isEmpty && words.count <= 20 && excluded.isDisjoint(with: words)
+            && !words.starts(with: ["quand","je","dis"])
+    }
+    public static func valid(_ examples: String) -> Bool {
+        let lines = examples.split(separator: "\n")
+        return (1...500).contains(lines.count) && lines.allSatisfy { line in
+            let parts = line.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            return parts.count == 2 && commands[String(parts[0])] != nil && eligible(String(parts[1]))
+        }
+    }
+    public static func scores(_ text: String, examples: String) -> [String: Double] {
+        func tokens(_ phrase: String) -> Set<Substring> {
+            Set(LocalCommand.normalised(phrase).split(separator: " "))
+                .subtracting(["le","la","les","de","un","une","du","moi","je","veux","tu","peux"])
+        }
+        let query = tokens(text)
+        var scores: [String: Double] = [:]
+        guard !query.isEmpty && eligible(text) else { return scores }
+        for line in examples.split(separator: "\n").prefix(500) {
+            let pair = line.split(separator: "=", maxSplits: 1)
+            guard pair.count == 2, commands[String(pair[0])] != nil else { continue }
+            let candidate = tokens(String(pair[1]))
+            let common = query.intersection(candidate).count
+            guard common >= 2 || query == candidate else { continue }
+            let score = Double(2 * common) / Double(query.count + candidate.count)
+            let label = String(pair[0])
+            scores[label] = max(score, scores[label] ?? 0)
+        }
+        return scores
+    }
+
+    public static func resolve(_ scores: [String: Double], threshold: Int) -> String? {
+        guard (10...100).contains(threshold),
+              scores.values.allSatisfy({ $0.isFinite && (0...1).contains($0) }) else { return nil }
+        let order = scores.sorted { $0.value > $1.value }
+        guard let best = order.first, best.value >= Double(threshold) / 100,
+              order.count == 1 || best.value - order[1].value >= 0.1 else { return nil }
+        return commands[best.key]
     }
 }

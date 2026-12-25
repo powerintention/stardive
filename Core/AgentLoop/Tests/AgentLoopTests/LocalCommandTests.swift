@@ -199,3 +199,18 @@ extension PilotWindowTests {
         XCTAssertEqual(flexible.receive("continue", now: 20), .ignored)
     }
 }
+
+extension LocalCommandTests {
+    func testPersonalInterpreter() {
+        XCTAssertTrue(PIIntent.valid(PIIntent.examples))
+        XCTAssertFalse(PIIntent.valid("delete=efface"))
+        XCTAssertFalse(PIIntent.eligible("ne lance pas"))
+        XCTAssertFalse(PilotWindow().needsModel("pause"))
+        XCTAssertFalse(PilotWindow(aliases: ["cinema"]).needsModel("cinema"))
+        XCTAssertEqual(PIIntent.resolve(PIIntent.scores("montre la suite", examples: PIIntent.examples), threshold: 60), "descends")
+        XCTAssertEqual(PIIntent.resolve(["up":0.60],threshold:60),"remonte")
+        XCTAssertNil(PIIntent.resolve(["up":0.59],threshold:60))
+        XCTAssertNil(PIIntent.resolve(["up":0.7,"down":0.7],threshold:60))
+        XCTAssertNil(PIIntent.resolve(["unknown":0.9],threshold:60))
+    }
+}

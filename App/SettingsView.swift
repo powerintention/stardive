@@ -43,10 +43,10 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Text("Stardive PI 1.6.3 · build 15").font(.caption)
+                    Text("Stardive PI 1.6.3 · build 16").font(.caption)
                     NavigationLink("Mémoire PI 1.5") { VideoBookView() }
                     Toggle("Local uniquement · 0 appel IA externe", isOn: $session.localOnly)
-                    Text("Au prochain Talk, ce mode impose Pilote et Apple Speech sur l’appareil. Il ignore les modèles sélectionnés. Les commandes inconnues s’arrêtent ici.").font(.footnote)
+                    Text("Au prochain Talk, ce mode impose Pilote et Apple Speech sur l’appareil. Les modèles distants sont désactivés. Activez Interprétation souple pour choisir votre interprète local.").font(.footnote)
                     if !session.localOnly {
                         Toggle("Mode vidéo · Pilote", isOn: $session.videoMode)
                     }
@@ -54,7 +54,7 @@ struct SettingsView: View {
                         .disabled(!session.canConfigure)
                     if session.pilotFlexible {
                         if session.localOnly {
-                            Text("Pilote accepte aussi des expressions familières pour la vidéo et le défilement. Aucun modèle distant ni estimation de confiance.").font(.footnote)
+                            PILocalSettings()
                         } else {
                             Stepper("Seuil de confiance · \(session.pilotThreshold) %", value: $session.pilotThreshold, in: 10...100, step: 5)
                                 .disabled(!session.canConfigure)
