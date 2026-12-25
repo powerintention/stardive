@@ -17,6 +17,16 @@ final class PIScoreTests: XCTestCase {
         v.append(PIVote(r,false))
         XCTAssertFalse(PIScore(v,brief:b,slot:r.slot,host:"safari").ready)
     }
+    func testMVP() {
+        var votes = [PIVote(receipt(),false),PIVote(receipt(),true)]
+        let slot = receipt().slot
+        XCTAssertFalse(PIScore(votes,brief:b,slot:slot,host:"safari").ready)
+        votes.append(PIVote(receipt(),true))
+        let score = PIScore(votes,brief:b,slot:slot,host:"safari")
+        XCTAssertTrue(score.eligible(60))
+        XCTAssertFalse(score.eligible(65))
+        XCTAssertFalse(score.eligible(90))
+    }
     func testRepeatedReceipt() {
         let r = receipt()
         let v = Array(repeating:PIVote(r,true),count:30)

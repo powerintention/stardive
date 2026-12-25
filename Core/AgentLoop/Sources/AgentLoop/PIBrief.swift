@@ -63,7 +63,10 @@ public struct PIScore: Sendable {
     public let count,positive:Int
     public let lastYes:Bool
     public var value:Double { Double(positive+1)/Double(count+2) }
-    public var ready:Bool { count >= 8 && value >= 0.90 && lastYes }
+    public var ready:Bool { eligible(60) }
+    public func eligible(_ threshold:Int) -> Bool {
+        count >= 3 && (positive+1)*100 >= max(60,min(95,threshold))*(count+2) && lastYes
+    }
     public init(_ votes:[PIVote],brief:PIBrief,slot:Int,host:String) {
         var seen = Set<UUID>()
         let list = votes.reversed().filter { v in
