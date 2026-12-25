@@ -71,3 +71,21 @@ public struct ACTAttempt:Codable,Sendable {
         return copy
     }
 }
+
+public struct ACTGates:Sendable {
+    public let paused:Bool
+    public let timer:Bool
+    public let links:Bool
+    public init(paused:Bool,timer:Bool,links:Bool) {
+        self.paused=paused; self.timer=timer; self.links=links
+    }
+    public var count:Int { paused ? 0 : (timer ? 1 : 0)+(links ? 1 : 0) }
+    public func restriction(_ rule:ACTRule) -> String? {
+        if paused { return "Missions ACT suspendues" }
+        if rule.link.isEmpty { return timer ? nil : "Minuteurs désactivés" }
+        return links ? nil : "Ouverture des liens désactivée"
+    }
+    public static func pauseCommand(_ text:String) -> Bool {
+        ["suspends act","suspend act","pause act","pause des missions","suspends les missions"].contains(LocalCommand.normalised(text))
+    }
+}

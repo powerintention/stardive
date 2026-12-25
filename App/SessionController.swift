@@ -570,6 +570,12 @@ final class SessionController: ObservableObject {
                 intentTicket = ticket
                 piFeedback = ""
                 var decision = pilotWindow.receive(raw, now: now)
+                if strictLocal, case .command(let phrase) = decision, ACTGates.pauseCommand(phrase) {
+                    if !rehearsing || actSession { actMission.pauseAll() }
+                    pilotReport = rehearsing && !actSession ? "Simulation · pause des missions" : "Missions ACT suspendues"
+                    refreshPilot()
+                    return
+                }
                 if strictLocal, case .command(let phrase) = decision, ACTMoment.matches(phrase) {
                     let date = Date()
                     actStamp = date

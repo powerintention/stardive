@@ -4,6 +4,20 @@ import UIKit
 import UniformTypeIdentifiers
 
 @MainActor final class ACTMission: ObservableObject {
+    @Published var paused=UserDefaults.standard.bool(forKey:"act.paused") {
+        didSet { UserDefaults.standard.set(paused,forKey:"act.paused"); pending=nil }
+    }
+    @Published var timerAllowed=UserDefaults.standard.object(forKey:"act.timerAllowed") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(timerAllowed,forKey:"act.timerAllowed"); pending=nil }
+    }
+    @Published var linksAllowed=UserDefaults.standard.bool(forKey:"act.linksAllowed") {
+        didSet { UserDefaults.standard.set(linksAllowed,forKey:"act.linksAllowed"); pending=nil }
+    }
+    var gates:ACTGates { ACTGates(paused:paused,timer:timerAllowed,links:linksAllowed) }
+    func pauseAll() {
+        paused=true
+        record("Missions ACT suspendues · nouvelles actions bloquées")
+    }
     @Published var note = ""
     @Published var pending:ACTRule?
     @Published var until:Date? = UserDefaults.standard.object(forKey:"act.timer") as? Date {
@@ -57,7 +71,7 @@ import UniformTypeIdentifiers
         let used=UserDefaults.standard.string(forKey:"act.used") == t.key
         let target = r.link.isEmpty ? "Minuteur local" : (r.destination?.host ?? "Lien invalide")
         let description = "\(r.title) · \(r.node) · \(r.minutes) min · \(target)"
-        let reason=r.blocked(at:t,battery:battery,used:used)
+        let reason=r.blocked(at:t,battery:battery,used:used) ?? gates.restriction(r)
         if practice { note="Simulation · "+description+" · "+(reason ?? "possible"); return }
         if let reason { note=(r.title.isEmpty ? "" : description+"\n")+reason; return }
         guard UIApplication.shared.applicationState == .active else { note="Revenez dans Stardive et redemandez ACT."; return }
@@ -88,6 +102,10 @@ struct ACTMissionStatus:View {
     @ObservedObject var model:ACTMission
     var body:some View {
         VStack(alignment:.leading,spacing:8) {
+            if model.paused { Text("Missions suspendues · reprise dans ACT TIME Live").foregroundStyle(.orange) }
+            else if model.pending != nil || model.attempt != nil || !model.note.isEmpty {
+                Button("Suspendre les missions ACT") { model.pauseAll() }
+            }
             if !model.note.isEmpty { Text(model.note).font(.callout) }
             if let rule=model.pending {
                 if !rule.link.isEmpty { Text(rule.link).font(.caption) }
@@ -124,6 +142,17 @@ struct ACTMissionEditor:View {
     @State private var proposal:ACTPlan?
     @State private var document=ACTDocument()
     var body:some View {
+        Section("Autorisations ACT") {
+            Text("Capacités disponibles · \(model.gates.count)/2").font(.headline)
+            Toggle("Minuteurs locaux",isOn:$model.timerAllowed)
+            Toggle("Ouverture de liens HTTPS",isOn:$model.linksAllowed)
+            if model.paused {
+                Button("Reprendre les missions ACT") { model.paused=false; model.cancel() }
+            } else {
+                Button("Suspendre les missions ACT") { model.pauseAll() }
+            }
+            Text("« Pilote, pause ACT » suspend les prochains lancements et annule la demande en attente. Seule la reprise manuelle les rétablit. Un minuteur déjà lancé continue.").font(.footnote)
+        }
         Section("Mission par Bi-Hour") {
             Picker("Créneau",selection:$slot) {
                 ForEach(1...8,id:\.self) { i in Text("\(4+i*2)–\(6+i*2) h · "+ACTMoment.meanings[i-1]).tag(i) }
@@ -144,7 +173,7 @@ struct ACTMissionEditor:View {
         .onChange(of:slot) { _,v in draft=ACTMission.read(v); saved=false }
         .onChange(of:draft) { _,_ in saved=false }
         exchange
-        ACTSimulation(slot:slot,draft:draft)
+        ACTSimulation(slot:slot,draft:draft,gates:model.gates)
         Section("Journal sur cet appareil · 50 entrées") {
             if !model.history.isEmpty {
                 ShareLink(item:model.history.joined(separator:"\n")) { Text("Partager le journal · contient vos intentions") }
@@ -201,6 +230,7 @@ extension ACTMissionEditor {
 private struct ACTSimulation:View {
     let slot:Int
     let draft:ACTRule
+    let gates:ACTGates
     @State private var date=Date.now
     @State private var power=80
     var body:some View {
@@ -211,7 +241,7 @@ private struct ACTSimulation:View {
             let t=ACTMoment(date)
             Text(t.label+"\n"+t.range).font(.footnote)
             if t.bh != slot { Text("Créneau différent de la BH choisie.") }
-            else if let reason=draft.blocked(at:t,battery:power,used:false) { Text(reason) }
+            else if let reason=draft.blocked(at:t,battery:power,used:false) ?? gates.restriction(draft) { Text(reason) }
             else { Text(draft.permission == 1 ? "Confirmation nécessaire" : "Action autorisée sur demande") }
             Text("Suppose un premier essai au premier plan. La simulation ne touche ni au journal ni aux permissions.").font(.caption)
         }
