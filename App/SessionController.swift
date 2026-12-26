@@ -1,3 +1,4 @@
+import UIKit
 import ActionModels
 import AgentLoop
 import AVFoundation
@@ -618,6 +619,15 @@ final class SessionController: ObservableObject {
                 guard isRunning, let phrase=VideoSpeech.command(raw) else {return}
                 let key=PILesson.key(phrase)
                 if ["stop","arrete","arrete le pilote"].contains(key) { await stop();return }
+                if reader.dialog {
+                    Task { @MainActor [weak self,weak reader] in
+                        guard let self,let reader else{return}
+                        await self.stop()
+                        guard reader.dialog,self.canConfigure,UIApplication.shared.applicationState == .active else{return}
+                        reader.converse(phrase)
+                    }
+                    return
+                }
                 if let lesson=lessons41.first(where:{$0.phrase==key}) {
                     if lesson.label=="unknown" {reader.note="Exemple PI · aucune action";return}
                     if lesson.label=="path" {reader.run("parcours master");return}
