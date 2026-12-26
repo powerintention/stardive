@@ -75,7 +75,7 @@ import AVFoundation
             await session.stop()
             self.cancel46()
             self.pending54=nil
-            self.web.evaluateJavaScript("window.PIPilot42?.chain54?.(false)")
+            self.web.evaluateJavaScript("window.PIPilot42?.chain54?.(false)",completionHandler:nil)
             self.note=Task.isCancelled ? "Dialogue arrêté.":reason
             self.stage54=""
             self.chain54=false
