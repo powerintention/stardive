@@ -616,6 +616,7 @@ final class SessionController: ObservableObject {
             await loop.handle(partial: text)
         case .utterance(let raw):
             if let reader=masterReader {
+                if reader.chain54 {if isRunning {reader.hear54(raw)};return}
                 guard isRunning, let phrase=VideoSpeech.command(raw) else {return}
                 let key=PILesson.key(phrase)
                 if ["stop","arrete","arrete le pilote"].contains(key) { await stop();return }

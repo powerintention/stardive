@@ -7,7 +7,7 @@ import Vision
 import FoundationModels
 import AVFoundation
 
-@MainActor final class PIReader: NSObject, ObservableObject, WKNavigationDelegate {
+@MainActor final class PIReader: NSObject, ObservableObject, WKNavigationDelegate, AVSpeechSynthesizerDelegate {
     @Published var note="Ouvrez une Master HTML de confiance. Les modifications de cette session restent dans le lecteur."
     @Published var ready=false
     @Published var busy=false
@@ -31,6 +31,97 @@ import AVFoundation
     private let synth=AVSpeechSynthesizer()
     private var task46:Task<Void,Never>?
     private var last46=""
+    @Published private(set) var chain54=false
+    @Published private(set) var stage54=""
+    @Published var open54=false
+    private var loop54:Task<Void,Never>?
+    private var listen54=false
+    private var input54=""
+    private var pending54:AVSpeechUtterance?
+    private var done54=false
+    private var failed54=false
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        let id=ObjectIdentifier(utterance)
+        Task { @MainActor [weak self] in
+            guard let self,let current=self.pending54,ObjectIdentifier(current)==id else{return}
+            self.done54=true
+        }
+    }
+    func hear54(_ raw:String){
+        guard listen54,input54.isEmpty else{return}
+        let phrase=VideoSpeech.command(raw) ?? raw
+        if ["stop","arrete","arrete le pilote","stop dialogue","fin du dialogue"].contains(PILesson.key(phrase)){
+            input54="stop"
+        } else if open54 || VideoSpeech.command(raw) != nil {
+            if !["","pilote"].contains(PILesson.key(phrase)){input54=phrase}
+        }
+    }
+    func end54(_ session:SessionController){
+        guard chain54 else{return}
+        listen54=false
+        stage54="Arrêt…"
+        loop54?.cancel()
+        cancel46()
+        if session.isStarting {Task {await session.stop()}}
+    }
+    func begin54(_ session:SessionController){
+        guard !chain54,session.canConfigure,ready,dialog,!thinking else{return}
+        chain54=true
+        cancel46()
+        stage54="Préparation locale"
+        loop54=Task { @MainActor in
+            let reason=await self.rounds54(session)
+            self.listen54=false
+            await session.stop()
+            self.cancel46()
+            self.pending54=nil
+            self.web.evaluateJavaScript("window.PIPilot42?.chain54?.(false)")
+            self.note=Task.isCancelled ? "Dialogue arrêté.":reason
+            self.stage54=""
+            self.chain54=false
+            self.loop54=nil
+        }
+    }
+    private func rounds54(_ session:SessionController) async -> String {
+        let stopped="Dialogue interrompu."
+        guard (try? await call46("return window.PIPilot42?.chain54?.(true) ?? ''",[:]))=="local54" else{return "Ouvre la Master locale 54."}
+        for n in 1...16 {
+            guard !Task.isCancelled,ready,session.canConfigure,UIApplication.shared.applicationState == .active else{return stopped}
+            stage54="Micro en préparation · \(n)/16"
+            input54=""
+            await session.start(reader:self)
+            guard ready,!Task.isCancelled,session.isRunning else{return "Micro indisponible."}
+            listen54=true
+            stage54="Écoute · \(n)/16 · "+(open54 ? "parole libre":"dis Pilote puis ta demande")
+            for _ in 0..<450 {
+                if !ready || Task.isCancelled || !session.isRunning || !input54.isEmpty {break}
+                try? await Task.sleep(nanoseconds:100_000_000)
+            }
+            listen54=false
+            guard ready,!Task.isCancelled,session.isRunning else{return stopped}
+            await session.stop()
+            guard !Task.isCancelled,session.canConfigure,UIApplication.shared.applicationState == .active else{return stopped}
+            if input54.isEmpty{return "45 secondes sans demande reconnue."}
+            if input54=="stop"{return "Dialogue terminé."}
+            stage54="Réflexion · \(n)/16"
+            done54=false
+            failed54=false
+            pending54=nil
+            last46=""
+            converse(input54)
+            await task46?.value
+            guard !Task.isCancelled,pending54 != nil else{return note}
+            stage54="Réponse · \(n)/16 · micro coupé"
+            for _ in 0..<1800 {
+                if done54 || Task.isCancelled {break}
+                try? await Task.sleep(nanoseconds:100_000_000)
+            }
+            guard done54,!Task.isCancelled else{return "Lecture interrompue ou trop longue. Micro fermé."}
+            if failed54{return note}
+            try? await Task.sleep(nanoseconds:600_000_000)
+        }
+        return "16 tours terminés. Relance Enchaîner si tu veux continuer."
+    }
     func silence(){
         synth.stopSpeaking(at:.immediate)
     }
@@ -48,6 +139,7 @@ import AVFoundation
         let speech=AVSpeechUtterance(string:String(last46.prefix(1600)))
         speech.voice=AVSpeechSynthesisVoice(identifier:speakerID) ?? AVSpeechSynthesisVoice(language:"fr-FR")
         speech.rate=Float(speechRate)
+        if chain54 {pending54=speech}
         synth.speak(speech)
     }
     func switch46(){
@@ -118,8 +210,9 @@ import AVFoundation
                     } catch {
                         guard self.serial==key else{return}
                         self.note="GGUF · "+error.localizedDescription+" · Réponse locale conservée."
+                        self.failed54=true
                         self.last46=fallback
-                        if self.aloud {self.replay()}
+                        if self.aloud || self.chain54 {self.replay()}
                         return
                     }
                 } else if let prompt=obj["prompt"],!prompt.isEmpty,self.engine47=="Apple",SystemLanguageModel.default.isAvailable,prompt.utf8.count<=9800 {
@@ -134,7 +227,7 @@ import AVFoundation
                 guard self.serial==key,!Task.isCancelled else{return}
                 self.last46=reply
                 self.note=String(reply.prefix(240))
-                if self.aloud {self.replay()}
+                if self.aloud || self.chain54 {self.replay()}
             } catch {
                 if self.serial==key {self.note="Dialogue indisponible. Ouvre la Master 47."}
             }
@@ -147,6 +240,7 @@ import AVFoundation
         web=WKWebView(frame:.zero,configuration:c)
         super.init()
         web.navigationDelegate=self
+        synth.delegate=self
     }
     func open(_ src:URL) async {
         guard !busy else {return}
@@ -235,10 +329,13 @@ struct PIMasterReader:View {
             HStack {
                 Button("Fermer"){dismiss()}.disabled(session.isStarting)
                 Spacer()
-                Button("HTML"){choosing=true}.disabled(reader.busy || !session.canConfigure)
+                Button("HTML"){choosing=true}.disabled(reader.chain54 || reader.busy || !session.canConfigure)
                 Spacer()
-                Button("3 🍇"){cargo=true}.disabled(!reader.ready || !session.canConfigure).accessibilityLabel("3 Resources")
+                Button("3 🍇"){cargo=true}.disabled(reader.chain54 || !reader.ready || !session.canConfigure).accessibilityLabel("3 Resources")
                 Spacer()
+                if reader.chain54 {
+                    Button("Stop"){reader.end54(session)}.tint(.red)
+                } else {
                 Button(session.isRunning ? "Stop":(reader.dialog ? "Micro":"Talk PI")){
                     Task {
                         if session.isRunning {await session.stop()}
@@ -248,12 +345,15 @@ struct PIMasterReader:View {
                         }
                     }
                 }.disabled(!session.isRunning && (!reader.ready || reader.thinking || !session.canConfigure))
+                }
             }
             HStack {
-                Button(reader.dialog ? "Commandes directes":"Dialogue"){reader.switch46()}.disabled(!reader.ready || !session.canConfigure)
+                Button(reader.dialog ? "Commandes directes":"Dialogue"){reader.switch46()}.disabled(reader.chain54 || !reader.ready || !session.canConfigure)
                 Spacer()
-                if reader.dialog {
+                if reader.dialog && !reader.chain54 {
+                    Button("Enchaîner"){reader.begin54(session)}.disabled(reader.thinking || !session.canConfigure || !reader.ready)
                     Menu {
+                        Toggle("Sans préfixe pendant les 16 tours",isOn:$reader.open54)
                         Toggle("Lire les réponses",isOn:$reader.aloud)
                         Picker("Moteur du dialogue",selection:$reader.engine47) {
                             Text("Extraits et règles").tag("Extraits")
@@ -283,13 +383,14 @@ struct PIMasterReader:View {
                     Button("Silence"){reader.cancel46();reader.note="Réponse vocale arrêtée."}
                 }
             }.font(.subheadline)
+            if reader.chain54 {Text(reader.stage54).font(.caption).foregroundStyle(.secondary)}
             Text(session.problem.isEmpty ? reader.note : session.problem).font(.caption).lineLimit(4)
             HStack {
                 TextField(reader.dialog ? "Parle au Pilote":"Étape suivante",text:$words).textFieldStyle(.roundedBorder)
                     .onSubmit {reader.run(words);words=""}
                 Button("OK"){reader.run(words);words=""}
-            }.disabled(!reader.ready || (reader.dialog && (reader.thinking || !session.canConfigure)))
-            PIPage(web:reader.web)
+            }.disabled(reader.chain54 || !reader.ready || (reader.dialog && (reader.thinking || !session.canConfigure)))
+            PIPage(web:reader.web).allowsHitTesting(!reader.chain54)
         }.padding(8)
         .fileImporter(isPresented:$choosing,allowedContentTypes:[.html]) { result in
             switch result {
@@ -297,9 +398,9 @@ struct PIMasterReader:View {
             case .failure(let error):reader.note=error.localizedDescription
             }
         }
-        .onChange(of:phase){_,v in if v == .background { reader.cancel46();Task{await session.stop()} } }
+        .onChange(of:phase){_,v in if v != .active {reader.end54(session)};if v == .background { reader.cancel46();Task{await session.stop()} } }
         .sheet(isPresented:$cargo){PICargo(reader:reader)}
-        .onDisappear{if !cargo {reader.clear();Task{await session.stop()}}}
+        .onDisappear{if !cargo {reader.end54(session);reader.clear();Task{await session.stop()}}}
     }
 }
 
