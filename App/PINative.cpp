@@ -53,10 +53,13 @@ int pi_speech_prompt(const char *path,const char *language,const int16_t *audio,
     snprintf(output,capacity,"%s",result.c_str()); return 0;
 } catch(...) {return 9;}
 
-static int pi_decode(bool plan,const char *path,const char *projector,const char *text,const uint8_t *image,int length,char *output,int capacity) try {
-    std::lock_guard<std::mutex> guard(intentLock);
+static void initBackend(){
     static std::once_flag once;
     std::call_once(once,[]{llama_backend_init();});
+}
+static int pi_decode(bool plan,const char *path,const char *projector,const char *text,const uint8_t *image,int length,char *output,int capacity) try {
+    std::lock_guard<std::mutex> guard(intentLock);
+    initBackend();
     auto mp=llama_model_default_params(); mp.n_gpu_layers=0; mp.use_mmap=true;
     std::unique_ptr<llama_model,decltype(&llama_model_free)> model(llama_model_load_from_file(path,mp),llama_model_free);
     if(!model || !llama_model_has_decoder(model.get()) || llama_model_has_encoder(model.get())) return 1;
@@ -121,3 +124,57 @@ int pi_intent(const char *path,const char *projector,const char *text,const uint
 int pi_plan(const char *path,const char *text,char *output,int capacity) {
     return pi_decode(true,path,"",text,nullptr,0,output,capacity);
 }
+
+#include <atomic>
+#include <chrono>
+static std::atomic<uint64_t> dialogueEpoch{0};
+uint64_t pi_dialog_epoch(void){return dialogueEpoch.load();}
+void pi_dialog_cancel(void){++dialogueEpoch;}
+int pi_dialog(const char *path,const char *text,char *output,int capacity,uint64_t epoch,int limit) try {
+    if(!path || !text || !output || capacity<2 || limit<1 || limit>320)return 9;
+    output[0]=0;
+    using Clock=std::chrono::steady_clock;
+    const auto deadline=Clock::now()+std::chrono::seconds(120);
+    auto stopped=[&](){return epoch!=pi_dialog_epoch() || Clock::now()>deadline;};
+    std::unique_lock<std::mutex> lock(intentLock,std::try_to_lock);
+    if(!lock)return 11;
+    if(stopped())return 10;
+    initBackend();
+    auto mp=llama_model_default_params();mp.n_gpu_layers=0;mp.use_mmap=true;
+    std::unique_ptr<llama_model,decltype(&llama_model_free)> model(llama_model_load_from_file(path,mp),llama_model_free);
+    if(!model || !llama_model_has_decoder(model.get()) || llama_model_has_encoder(model.get()))return 1;
+    if(stopped())return 10;
+    const auto vocab=llama_model_get_vocab(model.get());
+    llama_chat_message msg{"user",text};
+    std::vector<char> buf(20000);
+    auto tmpl=llama_model_chat_template(model.get(),nullptr);
+    int n=llama_chat_apply_template(tmpl,&msg,1,true,buf.data(),buf.size());
+    if(n<=0 || n>=int(buf.size()))return 3;
+    std::vector<llama_token> ids(2048);
+    int count=llama_tokenize(vocab,buf.data(),n,ids.data(),ids.size(),true,true);
+    if(count<=0 || count+limit>2048)return 6;
+    auto cp=llama_context_default_params();
+    cp.n_ctx=2048;cp.n_batch=256;cp.n_threads=3;cp.n_threads_batch=3;
+    std::unique_ptr<llama_context,decltype(&llama_free)> ctx(llama_init_from_model(model.get(),cp),llama_free);
+    if(!ctx)return 2;
+    for(int pos=0;pos<count;pos+=256){
+        if(stopped())return 10;
+        int batch=count-pos>256?256:count-pos;
+        if(llama_decode(ctx.get(),llama_batch_get_one(ids.data()+pos,batch)))return 7;
+    }
+    std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(llama_sampler_init_greedy(),llama_sampler_free);
+    if(!sampler)return 8;
+    std::string answer;
+    bool complete=false;
+    for(int i=0;i<limit;++i){
+        if(stopped())return 10;
+        llama_token token=llama_sampler_sample(sampler.get(),ctx.get(),-1);
+        if(llama_vocab_is_eog(vocab,token)){complete=true;break;}
+        char piece[1024];int k=llama_token_to_piece(vocab,token,piece,sizeof(piece),0,false);
+        if(k<0 || answer.size()+k>=size_t(capacity))return 8;
+        answer.append(piece,k);
+        if(llama_decode(ctx.get(),llama_batch_get_one(&token,1)))return 7;
+    }
+    if(answer.empty() || stopped())return stopped()?10:8;
+    snprintf(output,capacity,"%s",answer.c_str());return complete?0:12;
+} catch(...) {return 9;}

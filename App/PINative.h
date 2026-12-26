@@ -3,6 +3,9 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+uint64_t pi_dialog_epoch(void);
+void pi_dialog_cancel(void);
+int pi_dialog(const char *path,const char *text,char *output,int capacity,uint64_t epoch,int limit);
 int pi_plan(const char *path,const char *text,char *output,int capacity);
 int pi_intent(const char *path,const char *projector,const char *text,const uint8_t *image,int length,char *output,int capacity);
 int pi_prepare_voice(const char *path,int gpu);
