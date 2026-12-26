@@ -1,4 +1,5 @@
 import SwiftUI
+import ReplayKit
 import WebKit
 import UniformTypeIdentifiers
 import AgentLoop
@@ -122,6 +123,56 @@ import AVFoundation
         }
         return "16 tours terminés. Relance Enchaîner si tu veux continuer."
     }
+    @Published var armed55=false
+    @Published private(set) var rec55=false
+    @Published private(set) var changing55=false
+    @Published private(set) var movie55:URL?
+    @Published var status55=""
+    private var ending55=false
+    private var timer55:Task<Void,Never>?
+    func start55(){
+        guard armed55,ready,!rec55,!changing55,UIApplication.shared.applicationState == .active else{return}
+        armed55=false
+        let r=RPScreenRecorder.shared()
+        guard r.isAvailable,!r.isRecording else{status55="Capture indisponible sur cet appareil.";return}
+        changing55=true
+        ending55=false
+        status55="Autorisation de capture…"
+        r.isMicrophoneEnabled=false
+        r.isCameraEnabled=false
+        r.startRecording(handler:{ error in
+            Task { @MainActor in
+                self.changing55=false
+                if let error {self.status55=error.localizedDescription;return}
+                self.rec55=true
+                self.status55="Capture de l’app · 2 min maximum"
+                if self.ending55 || UIApplication.shared.applicationState == .background {self.stop55();return}
+                self.timer55=Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds:120_000_000_000)
+                    if !Task.isCancelled {self?.stop55()}
+                }
+            }
+        })
+    }
+    func stop55(){
+        armed55=false
+        ending55=true
+        guard rec55,!changing55 else{return}
+        timer55?.cancel()
+        changing55=true
+        status55="Finalisation…"
+        let url=FileManager.default.temporaryDirectory.appendingPathComponent("FloW-"+UUID().uuidString+".mp4")
+        RPScreenRecorder.shared().stopRecording(withOutput:url,completionHandler:{ error in
+            Task { @MainActor in
+                self.changing55=false
+                self.rec55=false
+                if let error {self.status55=error.localizedDescription;return}
+                guard let size=try? url.resourceValues(forKeys:[.fileSizeKey]).fileSize,size>0 else{self.status55="Vidéo vide.";return}
+                self.movie55=url
+                self.status55="Vidéo temporaire · "+String(size)+" octets"
+            }
+        })
+    }
     func silence(){
         synth.stopSpeaking(at:.immediate)
     }
@@ -189,6 +240,12 @@ import AVFoundation
         guard ready,dialog,!thinking,!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
         guard text.count<=1600 else {note="Limite de 1 600 caractères par message.";return}
         cancel46()
+        let order=PILesson.key(text)
+        if ["enregistre l ecran","demarre la capture video","filme la demo"].contains(order) {
+            if armed55 {start55()} else {note="Arme la vidéo dans Voix, puis redemande la capture."}
+            return
+        }
+        if ["arrete la video","fin de capture","stop video"].contains(order){stop55();note="Fin de capture.";return}
         thinking=true
         let key=serial
         note="Lecture de ta demande…"
@@ -202,7 +259,13 @@ import AVFoundation
                 var reply=fallback
                 if let prompt=obj["prompt"],!prompt.isEmpty,self.engine47=="GGUF" {
                     do {
-                        let answer=try await self.local47(obj["compact"] ?? prompt,key)
+                        var answer=try await self.local47(obj["compact"] ?? prompt,key)
+                        if obj["audit55"]=="1",self.serial==key,!Task.isCancelled {
+                            let retry=try await self.call46("return window.PIPilot42.retry55?.(id,answer) ?? ''",["id":id,"answer":String(answer.prefix(1800))])
+                            if !retry.isEmpty,self.serial==key,!Task.isCancelled {
+                                answer=try await self.local47(String(retry.prefix(1700)),key)
+                            }
+                        }
                         guard self.serial==key,UIApplication.shared.applicationState == .active else{return}
                         let accepted=try await self.call46("return window.PIPilot42.finish47?.(id,answer,source) ?? ''",["id":id,"answer":String(answer.prefix(1800)),"source":self.ggufName47])
                         guard !accepted.isEmpty else {self.note="Réponse écartée. Vérifie le contexte, les citations et la Master 47.";return}
@@ -334,7 +397,7 @@ struct PIMasterReader:View {
                 Button("3 🍇"){cargo=true}.disabled(reader.chain54 || !reader.ready || !session.canConfigure).accessibilityLabel("3 Resources")
                 Spacer()
                 if reader.chain54 {
-                    Button("Stop"){reader.end54(session)}.tint(.red)
+                    Button("Stop"){reader.stop55();reader.end54(session)}.tint(.red)
                 } else {
                 Button(session.isRunning ? "Stop":(reader.dialog ? "Micro":"Talk PI")){
                     Task {
@@ -354,6 +417,7 @@ struct PIMasterReader:View {
                     Button("Enchaîner"){reader.begin54(session)}.disabled(reader.thinking || !session.canConfigure || !reader.ready)
                     Menu {
                         Toggle("Sans préfixe pendant les 16 tours",isOn:$reader.open54)
+                        Toggle("Armer une capture vidéo de l’app",isOn:$reader.armed55).disabled(reader.rec55 || reader.changing55)
                         Toggle("Lire les réponses",isOn:$reader.aloud)
                         Picker("Moteur du dialogue",selection:$reader.engine47) {
                             Text("Extraits et règles").tag("Extraits")
@@ -390,6 +454,14 @@ struct PIMasterReader:View {
                     .onSubmit {reader.run(words);words=""}
                 Button("OK"){reader.run(words);words=""}
             }.disabled(reader.chain54 || !reader.ready || (reader.dialog && (reader.thinking || !session.canConfigure)))
+            if reader.armed55 || reader.rec55 || reader.changing55 || !reader.status55.isEmpty {
+                HStack {
+                    if reader.armed55 {Button("Filmer 2 min"){reader.start55()}}
+                    if reader.rec55 || reader.changing55 {Button("Arrêter vidéo"){reader.stop55()}.tint(.red)}
+                    Text(reader.status55).lineLimit(2)
+                    if let movie=reader.movie55,!reader.rec55,!reader.changing55,!reader.chain54 {ShareLink(item:movie){Text("Exporter")}}
+                }.font(.caption)
+            }
             PIPage(web:reader.web).allowsHitTesting(!reader.chain54)
         }.padding(8)
         .fileImporter(isPresented:$choosing,allowedContentTypes:[.html]) { result in
@@ -398,9 +470,9 @@ struct PIMasterReader:View {
             case .failure(let error):reader.note=error.localizedDescription
             }
         }
-        .onChange(of:phase){_,v in if v != .active {reader.end54(session)};if v == .background { reader.cancel46();Task{await session.stop()} } }
+        .onChange(of:phase){_,v in if v != .active {reader.end54(session)};if v == .background { reader.stop55();reader.cancel46();Task{await session.stop()} } }
         .sheet(isPresented:$cargo){PICargo(reader:reader)}
-        .onDisappear{if !cargo {reader.end54(session);reader.clear();Task{await session.stop()}}}
+        .onDisappear{if !cargo {reader.stop55();reader.end54(session);reader.clear();Task{await session.stop()}}}
     }
 }
 
