@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 67.
+// Modified for the local reader and opt-in cross-app voice session, build 68.
 import UIKit
 import FoundationModels
 import ActionModels
@@ -235,7 +235,10 @@ final class SessionController: ObservableObject {
     func launch67(_ mode:String,goal:String="",source:String="",code:String="",action:String="mark"){
         guard linked57,strictLocal,isRunning,!moving57,phase == .listening,let phone,let reader=bridge57,!reader.thinking,!flow67.active else{flow67.unavailable();return}
         if mode=="watch" || mode=="resume" {
-            flow67.watch(phone,reader,source:source,goal:goal,resume:mode=="resume")
+            flow67.watch(phone,reader,source:source,goal:goal,resume:mode=="resume"){ [weak self] in
+                guard let self,self.linked57,self.isRunning,self.flow67.active else{return}
+                self.show(.listening,"FloW · à relire",heard:"Un passage est resté en attente cinq minutes.")
+            }
         } else if mode=="assist" || mode=="once" {
             flow67.video(phone,reader,code:code,action:action,assisted:mode=="assist")
         }
@@ -338,6 +341,16 @@ final class SessionController: ObservableObject {
         if clean63.hasPrefix("memoire flow ") {
             flow67.consult(String(clean63.dropFirst(13)),model:false)
             reader.heard57(flow67.queryResult)
+            return true
+        }
+        if clean63.hasPrefix("cherche dans les notes "),!moving57,!flow67.active {
+            let query=String(clean63.dropFirst("cherche dans les notes ".count))
+            let key=token57
+            let count=flow67.book.jobs?.count ?? 0
+            await flow67.enqueue68(query,reader)
+            if token57==key,!moving57,(flow67.book.jobs?.count ?? 0)>count,let id=flow67.book.jobs?.last?.id {
+                flow67.read68(id,reader,gguf:false)
+            }
             return true
         }
         if flow67.active {reader.heard57("FloW actif · dis Pilote pause Flow pour changer de mission.");return true}

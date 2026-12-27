@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 67.
+// Modified for the local reader and opt-in cross-app voice session, build 68.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -179,6 +179,18 @@ struct PITranscript56: FileDocument {
         let result=try? await call46("return window.piRelay123?.(notes,chat) || ''",["notes":values["Notes"] ?? "","chat":values["ChatGPT"] ?? ""])
         if result != "OK" {heard57("Ouvre une Master compatible pour importer les extraits.")}
         return result=="OK"
+    }
+    func indexVersion68() async -> String? {
+        guard ready,foreground61 else{return nil}
+        return try? await call46("return window.piNotesVersion131 || ''",[:])
+    }
+    func readIndex68(_ q:String,doc:Int,version:String) async -> String? {
+        guard ready,foreground61 else{return nil}
+        let gen=generation112
+        let code="return window.piNotesVersion131===expected ? window.piRead131?.(q,doc) || '' : ''"
+        guard let answer=try? await call46(code,["expected":version,"q":q,"doc":String(doc)]),
+              gen==generation112,!answer.isEmpty,answer.count<=2400 else{return nil}
+        return answer
     }
     func share67(_ value:String) async -> Bool {
         guard ready,foreground61 else{return false}

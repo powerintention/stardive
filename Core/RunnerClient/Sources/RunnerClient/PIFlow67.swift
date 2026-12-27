@@ -64,7 +64,37 @@ public enum PIFlow67 {
             self.source=source;self.body=String(body.prefix(700));date=now
         }
     }
+    // Persist only the cursor, references and selected extracts. Never persist an authorization.
+    public struct Reading:Codable,Identifiable,Equatable {
+        public var id=UUID()
+        public let goal:String
+        public let version:String
+        public let start:Date
+        public let end:Date
+        public var pending=Array((2...12).reversed())
+        public var found=0
+        public var skipped=0
+        public var history=[String]()
+        public init(_ goal:String, version:String, hours:Int, at date:Date) {
+            self.goal=String(goal.prefix(140));self.version=version
+            start=date;end=date.addingTimeInterval(Double(min(6,max(2,hours)))*3600)
+        }
+        public func allows(_ doc:Int, version:String, at date:Date)->Bool {
+            date>=start && date<end && !self.version.isEmpty && version==self.version && pending.first==doc && (2...12).contains(doc)
+        }
+        public mutating func record(_ doc:Int, version:String, extract:String, at date:Date)->Bool {
+            guard allows(doc,version:version,at:date),!extract.isEmpty else{return false}
+            if extract=="NONE" {skipped+=1;history.append("Note \(doc) · aucun passage")}
+            else {found+=1;history.append(String(extract.prefix(1750)))}
+            pending.removeFirst();return true
+        }
+        public var report:String {
+            ([goal,"\(11-pending.count)/11 notes · \(found) avec extrait · \(skipped) sans résultat"]+history).joined(separator:"\n\n")
+        }
+    }
     public struct Book:Codable {
+        public var jobs:[Reading]?
+        public var alert68:Bool?
         public var entries:[Entry]=[]
         public var goal=""
         public var source="Safari"

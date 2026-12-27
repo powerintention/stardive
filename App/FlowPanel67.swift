@@ -28,7 +28,8 @@ private struct FlowPanel67:View {
     @State private var erase=false
     @State private var sent=""
     @State private var note=""
-    @State private var tab=0
+    @State private var tab=3
+    @State private var localModel=false
     private var rows:[PIFlow67.Entry] {
         flow.book.search(q,after:window==0 ? .distantPast:Date().addingTimeInterval(-Double(window)*60))
     }
@@ -49,17 +50,51 @@ private struct FlowPanel67:View {
                         Button("STOP iCTRL et micro",role:.destructive){flow.stop();Task{await session.stop()}}
                     } else {Text("Active Pilote iPad · iCTRL en mode local dans la Master pour lire l’écran et agir.").font(.footnote)}
                     Picker("Panneau",selection:$tab){
+                        Text("Notes").tag(3)
                         Text("Veille").tag(0);Text("Vidéo").tag(1);Text("Mémoire").tag(2)
                     }.pickerStyle(.segmented)
                 }
+                if tab==3 {documents}
                 if tab==0 {watch}
                 if tab==1 {video}
                 if tab==2 {memory}
-            }.navigationTitle("FloW  ·  67").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle("FloW  ·  68").navigationBarTitleDisplayMode(.inline)
             .toolbar{ToolbarItem(placement:.confirmationAction){Button("Fermer"){dismiss()}}}
             .onAppear{source=flow.book.source;goal=flow.book.goal}
             .confirmationDialog("Effacer le carnet FloW et la veille ?",isPresented:$erase){
                 Button("Tout effacer dans FloW",role:.destructive){flow.wipe();goal="";q="";note="";sent="";code=""}
+            }
+        }
+    }
+    private var documents:some View {
+        Group {
+            Section("Mission · Master 131"){
+                TextField("Intention de recherche",text:$goal,axis:.vertical)
+                Button("Exemple · diagnostic Safari"){goal="iCTRL Safari multifenêtre"}
+                Toggle("Conserver sur cet appareil",isOn:$flow.remember)
+                Text("Le fichier local contient les missions et les extraits. Désactiver l’option efface le fichier.").font(.caption)
+                Button("Ajouter une mission · \(reader.hours58) h max"){
+                    Task{await flow.enqueue68(goal,reader)}
+                }.disabled(!reader.ready || goal.isEmpty || flow.active)
+                Toggle("Synthèse GGUF par note",isOn:$localModel)
+                Text("Choisis la mission prioritaire. La lecture se termine après 11 notes. Garde Stardive au premier plan. La synthèse facultative demande un modèle installé.").font(.caption)
+            }
+            ForEach(flow.book.jobs ?? []){job in
+                Section {
+                    Text(job.goal).font(.headline)
+                    ProgressView(value:Double(11-job.pending.count),total:11)
+                    Text("\(11-job.pending.count)/11 · \(job.found) avec extrait · fin "+job.end.formatted()).font(.caption)
+                    if !job.pending.isEmpty {
+                        Button(job.pending.count==11 ? "Lire les 11 notes":"Reprendre au dernier point"){
+                            flow.read68(job.id,reader,gguf:localModel)
+                        }.disabled(flow.active || !reader.ready || flow.analyzing || job.end<=Date())
+                    }
+                    DisclosureGroup("Rapport et références"){
+                        Text(job.report).font(.footnote).textSelection(.enabled)
+                    }
+                    ShareLink(item:job.report){Text("Partager le rapport")}
+                    Button("Retirer la mission",role:.destructive){flow.removeJob68(job.id)}.disabled(flow.active)
+                }
             }
         }
     }
@@ -72,6 +107,8 @@ private struct FlowPanel67:View {
             Text("Deux lectures espacées de 350 ms, puis environ 15 s de repos. Deux mots communs ou le seul mot demandé. Un extrait stable de 420 caractères maximum par cycle.").font(.footnote)
             Toggle("Conserver sur cet appareil",isOn:$flow.remember)
             Text("Désactiver efface le fichier. Les extraits restent en mémoire vive jusqu’à effacement.").font(.caption)
+            Toggle("Rappel discret après 5 min",isOn:Binding(get:{flow.book.alert68==true},set:{flow.setAlert68($0)}))
+            Text("Signal dans l’activité en direct pendant la veille, quand la cible est de nouveau visible.").font(.caption)
             Button("Nouvelle veille · \(reader.hours58) h max"){
                 session.launch67("watch",goal:goal,source:source)
             }.disabled(!session.linked57 || flow.active || PIFlow67.words(goal).isEmpty)

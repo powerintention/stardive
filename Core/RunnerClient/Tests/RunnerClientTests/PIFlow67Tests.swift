@@ -76,4 +76,20 @@ final class PIFlow67Tests:XCTestCase {
         XCTAssertTrue(b.search("03").isEmpty)
         XCTAssertEqual(b.search("memoire 299").count,1)
     }
+
+    func testReadOrderAndExpiry() throws {
+        var b=F.Book()
+        b.jobs=[F.Reading("objectif",version:"v1",hours:2,at:t)]
+        var a=try XCTUnwrap(b.jobs?.first)
+        XCTAssertFalse(a.record(11,version:"v1",extract:"ok",at:t))
+        XCTAssertFalse(a.record(12,version:"v2",extract:"ok",at:t))
+        XCTAssertFalse(a.record(12,version:"v1",extract:"ok",at:t.addingTimeInterval(7200)))
+        XCTAssertTrue(a.record(12,version:"v1",extract:"ok",at:t))
+        XCTAssertFalse(a.record(12,version:"v1",extract:"again",at:t))
+        a=try JSONDecoder().decode(F.Reading.self,from:JSONEncoder().encode(a))
+        for i in (2...11).reversed() {XCTAssertTrue(a.record(i,version:"v1",extract:"NONE",at:t))}
+        XCTAssertEqual(a.found,1)
+        XCTAssertEqual(a.skipped,10)
+        XCTAssertTrue(a.pending.isEmpty)
+    }
 }
