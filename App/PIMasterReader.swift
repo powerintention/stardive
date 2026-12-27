@@ -643,7 +643,7 @@ struct PIMasterReader:View {
                     }
                 }
             }
-            if reader.chain54 {Text(reader.stage54).font(.caption).foregroundStyle(.secondary)}
+            if reader.chain54 {Text(reader.stage54 + " · tactile actif").font(.caption).foregroundStyle(.secondary)}
             if !reader.chain54 {
                 HStack {
                     Menu("Mémoire"){
@@ -685,7 +685,7 @@ struct PIMasterReader:View {
                     if let movie=reader.movie55,!reader.rec55,!reader.changing55,!reader.chain54 {ShareLink(item:movie){Text("Exporter")}}
                 }.font(.caption)
             }
-            PIPage(web:reader.web).allowsHitTesting(!reader.chain54)
+            PIPage(web:reader.web) // Keep the page interactive during voice turns.
                 .fileImporter(isPresented:$choose58,allowedContentTypes:[.data]) { result in
                     guard case .success(let url)=result,url.pathExtension.lowercased()=="gguf" else {reader.note="Choix annulé ou format incorrect.";return}
                     reader.second58=url
