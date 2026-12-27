@@ -37,6 +37,8 @@ import AVFoundation
     @Published private(set) var chain54=false
     @Published private(set) var stage54=""
     @Published var open54=false
+    @Published var output52: URL?
+    @Published var report52=""
     @Published var long51=false
     @Published var recursive51=false
     private var more51=false
@@ -280,6 +282,20 @@ import AVFoundation
                 let json=try await self.call46("return window.PIPilot42.turn46(text)",["text":text])
                 guard self.serial==key,!Task.isCancelled,let obj=try JSONSerialization.jsonObject(with:Data(json.utf8)) as? [String:String],let id=obj["id"],let fallback=obj["reply"] else{return}
                 var reply=fallback
+                if let payload=obj["pdf109"] {
+                    self.output52=nil
+                    self.report52=""
+                    if !payload.isEmpty,let dir=self.directory {
+                        do {
+                            self.output52=try PIDocument52.render(payload,directory:dir)
+                            self.report52="PDF vérifié · relire avant partage"
+                            reply+=" PDF créé et relu."
+                        } catch {
+                            self.report52="PDF refusé · vérifie la longueur et les champs."
+                            reply+=" "+self.report52
+                        }
+                    }
+                }
                 if let prompt=obj["prompt"],!prompt.isEmpty,self.engine47=="GGUF" {
                     do {
                         var source58=self.ggufName47
@@ -354,7 +370,7 @@ import AVFoundation
     }
     func open(_ src:URL) async {
         guard !busy else {return}
-        cancel46();dialog=false;last46=""
+        cancel46();dialog=false;last46="";output52=nil;report52=""
         busy=true
         defer { busy=false }
         ready=false
@@ -434,6 +450,7 @@ struct PIMasterReader:View {
     @State private var choosing=false
     @State private var cargo=false
     @State private var choose58=false
+    @State private var preview52=false
     @State private var words=""
     var body: some View {
         VStack(spacing:6){
@@ -503,6 +520,15 @@ struct PIMasterReader:View {
                     Button("Silence"){reader.cancel46();reader.note="Réponse vocale arrêtée."}
                 }
             }.font(.subheadline)
+            if !reader.report52.isEmpty {
+                HStack {
+                    Text(reader.report52).font(.caption)
+                    if let file=reader.output52,!reader.chain54 {
+                        Button("Aperçu"){preview52=true}
+                        ShareLink(item:file){Text("Partager")}
+                    }
+                }
+            }
             if reader.chain54 {Text(reader.stage54).font(.caption).foregroundStyle(.secondary)}
             Text(session.problem.isEmpty ? reader.note : session.problem).font(.caption).lineLimit(4)
             HStack {
@@ -533,8 +559,16 @@ struct PIMasterReader:View {
             }
         }
         .onChange(of:phase){_,v in if v != .active {reader.end54(session)};if v == .background { reader.stop55();reader.cancel46();Task{await session.stop()} } }
+        .sheet(isPresented:$preview52) {
+            NavigationStack {
+                if let file=reader.output52 {
+                    PIPreview52(file:file).navigationTitle("Vérifier le PDF")
+                        .toolbar { Button("Fermer"){preview52=false} }
+                }
+            }
+        }
         .sheet(isPresented:$cargo){PICargo(reader:reader)}
-        .onDisappear{if !cargo {reader.stop55();reader.end54(session);reader.clear();Task{await session.stop()}}}
+        .onDisappear{if !cargo && !preview52 {reader.stop55();reader.end54(session);reader.clear();Task{await session.stop()}}}
     }
 }
 
@@ -782,4 +816,15 @@ private struct PICargo:View {
             }
         } catch {pending=false;status=error.localizedDescription;try? FileManager.default.removeItem(at:folder)}
     }
+}
+
+private struct PIPreview52: UIViewRepresentable {
+    let file: URL
+    func makeUIView(context: Context) -> PDFView {
+        let view = PDFView()
+        view.document = PDFDocument(url:file)
+        view.autoScales = true
+        return view
+    }
+    func updateUIView(_ uiView: PDFView,context: Context) {}
 }
