@@ -119,9 +119,13 @@ public enum PIFlow67 {
             guard valid(at:now),let app=sources[source] else{return false}
             if let last, now.timeIntervalSince(last)>45 { gaps+=1 }
             scans+=1; last=now
-            guard safe(a,app:app),safe(b,app:app) else{outside+=1;return false}
-            guard let pick=candidate(a,source:source,goal:goal),pick==candidate(b,source:source,goal:goal) else{return false}
-            if entries.contains(where:{$0.source==source && $0.body==pick}) {repeats+=1;return false}
+            guard PIStudio69.safePair(a,b,app:app) else{outside+=1;return false}
+            let terms=words(goal)
+            let first=Set(PIStudio69.passages(a,query:terms))
+            let stable=PIStudio69.passages(b,query:terms).filter{first.contains($0)}
+            guard !stable.isEmpty else{return false}
+            let known=Set(entries.filter{$0.source==source}.map{$0.body})
+            guard let pick=stable.first(where:{!known.contains($0)}) else{repeats+=1;return false}
             add(Entry(source,pick,at:now));found+=1;return true
         }
         public func search(_ query:String,after date:Date = .distantPast)->[Entry] {

@@ -57,8 +57,10 @@ static void initBackend(){
     static std::once_flag once;
     std::call_once(once,[]{llama_backend_init();});
 }
+static void evict69();
 static int pi_decode(bool plan,const char *path,const char *projector,const char *text,const uint8_t *image,int length,char *output,int capacity) try {
     std::lock_guard<std::mutex> guard(intentLock);
+    evict69();
     initBackend();
     auto mp=llama_model_default_params(); mp.n_gpu_layers=0; mp.use_mmap=true;
     std::unique_ptr<llama_model,decltype(&llama_model_free)> model(llama_model_load_from_file(path,mp),llama_model_free);
@@ -127,6 +129,86 @@ int pi_plan(const char *path,const char *text,char *output,int capacity) {
 
 #include <atomic>
 #include <chrono>
+// Optional, explicitly requested warm vision pair. Never retains the image, tokens or KV state.
+struct VisualPair69 {
+    std::string path,projection;
+    std::unique_ptr<llama_model,decltype(&llama_model_free)> model{nullptr,llama_model_free};
+    std::unique_ptr<mtmd_context,decltype(&mtmd_free)> vision{nullptr,mtmd_free};
+};
+static std::unique_ptr<VisualPair69> loaded69;
+static void evict69(){ loaded69.reset(); } // intentLock must be held
+void pi_release69(void) {
+    std::lock_guard<std::mutex> hold(intentLock);
+    evict69();
+}
+int pi_vision69(const char *path,const char *projector,const char *text,const uint8_t *image,
+                int length,char *output,int capacity,uint64_t epoch,int keep,int *warm) try {
+    if(!path || !projector || !text || !image || length<1 || length>2097152 || !output || capacity<16 || !warm) return 9;
+    output[0]=0; *warm=0;
+    std::unique_lock<std::mutex> hold(intentLock,std::try_to_lock);
+    if(!hold) return 11;
+    auto end=std::chrono::steady_clock::now()+std::chrono::seconds(90);
+    auto stop=[&](){return epoch!=pi_dialog_epoch() || std::chrono::steady_clock::now()>=end;};
+    if(stop())return 10;
+    initBackend();
+    std::unique_ptr<VisualPair69> pair;
+    if(keep && loaded69 && loaded69->path==path && loaded69->projection==projector) {
+        pair=std::move(loaded69);*warm=1;
+    } else {
+        evict69();
+        pair=std::make_unique<VisualPair69>();
+        pair->path=path;pair->projection=projector;
+        auto mp=llama_model_default_params();mp.n_gpu_layers=0;mp.use_mmap=true;
+        pair->model.reset(llama_model_load_from_file(path,mp));
+        if(!pair->model || !llama_model_has_decoder(pair->model.get()) || llama_model_has_encoder(pair->model.get()))return 1;
+        if(stop())return 10;
+        auto vp=mtmd_context_params_default();vp.use_gpu=false;vp.n_threads=3;vp.warmup=false;
+        pair->vision.reset(mtmd_init_from_file(projector,pair->model.get(),vp));
+        if(!pair->vision || !mtmd_support_vision(pair->vision.get()))return 4;
+    }
+    if(stop())return 10;
+    auto *model=pair->model.get();auto *vision=pair->vision.get();
+    auto cp=llama_context_default_params();
+    cp.n_ctx=2048;cp.n_batch=512;cp.n_threads=3;cp.n_threads_batch=3;
+    std::unique_ptr<llama_context,decltype(&llama_free)> ctx(llama_init_from_model(model,cp),llama_free);
+    if(!ctx)return 2;
+    std::string content=std::string(mtmd_default_marker())+"\n"+text;
+    llama_chat_message msg{"user",content.c_str()};
+    auto tmpl=llama_model_chat_template(model,nullptr);
+    std::vector<char> buf(20000);
+    int n=llama_chat_apply_template(tmpl,&msg,1,true,buf.data(),buf.size());
+    if(n<=0 || n>=int(buf.size()))return 3;
+    std::string prompt(buf.data(),n);
+    std::unique_ptr<mtmd_bitmap,decltype(&mtmd_bitmap_free)> bitmap(mtmd_helper_bitmap_init_from_buf(vision,image,length),mtmd_bitmap_free);
+    if(!bitmap)return 5;
+    const mtmd_bitmap *img=bitmap.get();
+    mtmd_input_text input{prompt.c_str(),true,true};
+    std::unique_ptr<mtmd_input_chunks,decltype(&mtmd_input_chunks_free)> chunks(mtmd_input_chunks_init(),mtmd_input_chunks_free);
+    if(!chunks || mtmd_tokenize(vision,chunks.get(),&input,&img,1)!=0 || mtmd_helper_get_n_tokens(chunks.get())>1840)return 6;
+    if(stop())return 10;
+    llama_pos past=0;
+    if(mtmd_helper_eval_chunks(vision,ctx.get(),chunks.get(),0,0,512,true,&past))return 7;
+    const auto *vocab=llama_model_get_vocab(model);
+    std::unique_ptr<llama_sampler,decltype(&llama_sampler_free)> sampler(llama_sampler_init_greedy(),llama_sampler_free);
+    if(!sampler)return 8;
+    std::string answer;
+    bool complete=false;
+    for(int i=0;i<176;++i){
+        if(stop())return 10;
+        llama_token token=llama_sampler_sample(sampler.get(),ctx.get(),-1);
+        if(llama_vocab_is_eog(vocab,token)){complete=true;break;}
+        char piece[1024];int k=llama_token_to_piece(vocab,token,piece,sizeof(piece),0,false);
+        if(k<0 || answer.size()+size_t(k)>=size_t(capacity))return 8;
+        answer.append(piece,k);
+        if(llama_decode(ctx.get(),llama_batch_get_one(&token,1)))return 7;
+    }
+    if(stop())return 10;
+    if(answer.empty())return 8;
+    snprintf(output,capacity,"%s",answer.c_str());
+    if(keep)loaded69=std::move(pair);
+    return complete?0:12;
+} catch(...) {return 9;}
+
 static std::atomic<uint64_t> dialogueEpoch{0};
 uint64_t pi_dialog_epoch(void){return dialogueEpoch.load();}
 void pi_dialog_cancel(void){++dialogueEpoch;}
@@ -138,6 +220,7 @@ int pi_dialog(const char *path,const char *text,char *output,int capacity,uint64
     auto stopped=[&](){return epoch!=pi_dialog_epoch() || Clock::now()>deadline;};
     std::unique_lock<std::mutex> lock(intentLock,std::try_to_lock);
     if(!lock)return 11;
+    evict69();
     if(stopped())return 10;
     initBackend();
     auto mp=llama_model_default_params();mp.n_gpu_layers=0;mp.use_mmap=true;

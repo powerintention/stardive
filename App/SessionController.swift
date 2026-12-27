@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 68.
+// Modified for the local reader and opt-in cross-app voice session, build 69.
 import UIKit
 import FoundationModels
 import ActionModels
@@ -232,8 +232,17 @@ final class SessionController: ObservableObject {
     @Published private(set) var scan66=""
     @Published private(set) var extracts66=[String:String]()
     let flow67=NativeFlow67()
+    func studio69(target:String?,allowed:Set<String>) {
+        guard linked57,strictLocal,isRunning,!moving57,phase == .listening,let phone,let reader=bridge57,
+              !reader.thinking,!flow67.active,!flow67.analyzing else{flow67.unavailable();return}
+        if let target,let app=PIFlow67.sources[target] {
+            flow67.capture69(phone,app:app)
+        } else if target==nil,!allowed.isEmpty,let me=Bundle.main.bundleIdentifier {
+            flow67.trace69(phone,apps:apps59.filter{allowed.contains($0.key)},me:me)
+        }
+    }
     func launch67(_ mode:String,goal:String="",source:String="",code:String="",action:String="mark"){
-        guard linked57,strictLocal,isRunning,!moving57,phase == .listening,let phone,let reader=bridge57,!reader.thinking,!flow67.active else{flow67.unavailable();return}
+        guard linked57,strictLocal,isRunning,!moving57,phase == .listening,let phone,let reader=bridge57,!reader.thinking,!flow67.active,!flow67.analyzing else{flow67.unavailable();return}
         if mode=="watch" || mode=="resume" {
             flow67.watch(phone,reader,source:source,goal:goal,resume:mode=="resume"){ [weak self] in
                 guard let self,self.linked57,self.isRunning,self.flow67.active else{return}
@@ -353,7 +362,7 @@ final class SessionController: ObservableObject {
             }
             return true
         }
-        if flow67.active {reader.heard57("FloW actif · dis Pilote pause Flow pour changer de mission.");return true}
+        if flow67.active || flow67.analyzing {reader.heard57("FloW actif · dis Pilote pause Flow pour changer de mission.");return true}
         if steerable65 {
             reader.heard57(phrase)
             let note=queue65.control(clean63,apps:apps59) ?? "Parcours actif · dis pause, reprends ou annule le parcours."
@@ -856,7 +865,7 @@ final class SessionController: ObservableObject {
     private func teardown() async {
         lastRoute63=[]
         token57=UUID()
-        if flow67.active {flow67.stop()}
+        if flow67.active || flow67.analyzing {flow67.stop()}
         clear66()
         routeTask65?.cancel()
         routeTask65=nil
