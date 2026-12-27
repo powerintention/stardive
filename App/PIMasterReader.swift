@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 58.
+// Modified for the local reader and opt-in cross-app voice session, build 59.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -32,8 +32,18 @@ struct PITranscript56: FileDocument {
     fileprivate var directory:URL?
     fileprivate var originals=[String:URL]()
     fileprivate var volume=0
+    @Published var review59=false
+    @Published var prompt59=""
+    func handoff59() async {
+        guard ready,UIApplication.shared.applicationState == .active else{return}
+        let g=generation112
+        let text=(try? await call46("const a=window.PIPilot42; const m=JSON.parse(a.save112()).missions.at(-1); return m?.subject || a.context()?.goal || ''",[:])) ?? ""
+        guard g==generation112 else{return}
+        prompt59="Aide-moi à transformer cet objectif en un parcours iPad testable. Donne les étapes, les contraintes et la preuve de réussite. Objectif · "+String(text.prefix(900))
+        review59=true
+    }
     @Published var hours58=2
-    func context58(_ term:String="",show:Bool=true) async {
+    func context58(_ term:String="",show:Bool=true,after:Bool=false) async {
         guard ready,UIApplication.shared.applicationState == .active else{return}
         let gen=generation112
         do {
@@ -41,7 +51,7 @@ struct PITranscript56: FileDocument {
             let value=try await call46("return window.piContext58?.(term,visible==='1',JSON.parse(events)) || ''",["events":events,"term":term,"visible":show ? "1":"0"])
             guard gen==generation112 else{return}
             if value.isEmpty {note="Contexte indisponible. Charge la Master 118.";return}
-            log53(show ? "Contexte local · "+term:"Contexte avant parcours",String(value.prefix(4200)))
+            log53(show ? "Contexte local · "+term:(after ? "Contexte après parcours":"Contexte avant parcours"),String(value.prefix(4200)))
             note="Contexte ajouté à la transcription privée."
             if retain112 {await save112()}
         }catch {note="Lecture du contexte interrompue."}
@@ -192,6 +202,7 @@ struct PITranscript56: FileDocument {
         replay()
     }
     func reset53(){
+        prompt59="";review59=false
         receipts57=[]
         lines53=[]
         playback53=""
@@ -702,6 +713,60 @@ struct PITranscript56: FileDocument {
     }
 }
 
+private struct PilotDeck59: View {
+    @ObservedObject var reader:PIReader
+    @EnvironmentObject var session:SessionController
+    @State private var alias=""
+    @State private var route=[String]()
+    @State private var edit=false
+    var body: some View {
+        VStack(alignment:.leading,spacing:4){
+            ScrollView(.horizontal,showsIndicators:true){
+                HStack {
+                    Button("＋ Touche"){edit.toggle()}
+                    ForEach(["Circuit iPad","Recherche Notion","Contexte","Relais GPT","Exporter"],id:\.self){name in
+                        Button(name){Task{await session.press59(name)}}
+                    }
+                    ForEach(Array(session.keys59.keys.sorted()),id:\.self){name in
+                        Button("▶ "+name){Task{await session.press59("touche "+name)}}
+                    }
+                }.buttonStyle(.borderedProminent)
+            }
+            if edit {
+                TextField("Nom de la touche",text:$alias).textFieldStyle(.roundedBorder)
+                Text(route.joined(separator:" → ")+" → Master").font(.caption)
+                HStack {
+                    Menu("Ajouter"){
+                        ForEach(Array(session.apps59.keys.sorted()),id:\.self){app in
+                            Button(app){if route.count<5 {route.append(app)}}
+                        }
+                    }
+                    Button("Créer"){if session.learn59(alias,route){edit=false;alias="";route=[]}}
+                    Button("Effacer"){route=[]}
+                    Menu("Retirer"){
+                        ForEach(Array(session.keys59.keys.sorted()),id:\.self){key in
+                            Button(key,role:.destructive){session.remove59(key)}
+                        }
+                    }
+                }
+            }
+            if reader.review59 {
+                Text("Relais privé · relis et retire les informations sensibles").font(.caption)
+                TextEditor(text:$reader.prompt59).frame(height:90).overlay(RoundedRectangle(cornerRadius:8).stroke(.secondary))
+                HStack {
+                    Button("Copier et ouvrir ChatGPT"){
+                        UIPasteboard.general.setItems([["public.utf8-plain-text":reader.prompt59]],options:[.localOnly:true,.expirationDate:Date().addingTimeInterval(180)])
+                        reader.review59=false
+                        Task{await session.press59("ouvre chat gpt")}
+                    }.disabled(reader.prompt59.isEmpty)
+                    Button("Annuler"){reader.review59=false;reader.prompt59=""}
+                }.font(.caption)
+            }
+            if !session.status59.isEmpty {Text(session.status59).font(.caption).lineLimit(3)}
+        }
+    }
+}
+
 private struct PIPage: UIViewRepresentable {
     let web: WKWebView
     func makeUIView(context:Context)->WKWebView {web}
@@ -798,7 +863,8 @@ struct PIMasterReader:View {
             }
             if reader.ready && reader.dialog && !reader.chain54 {
                 if session.linked57 {
-                    Text("58 · iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
+                    Text("59 · iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
+                    PilotDeck59(reader:reader)
                     Text(session.label).font(.caption).lineLimit(2)
                 } else {
                     Button("Pilote iPad · iCTRL"){Task{await session.link57(reader)}}

@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 58.
+// Modified for the local reader and opt-in cross-app voice session, build 59.
 import UIKit
 import ActionModels
 import AgentLoop
@@ -188,6 +188,42 @@ final class SessionController: ObservableObject {
 
     /// `listening: false` starts a test session: the microphone runs only to keep the app alive
     /// in the background, and nothing it picks up is recognised or sent anywhere.
+    let apps59=["safari":"com.apple.mobilesafari","fichiers":"com.apple.DocumentsApp","notion":"notion.id","calculatrice":"com.apple.calculator","chat gpt":"com.openai.chat","raccourcis":"com.apple.shortcuts"]
+    @Published private(set) var keys59=UserDefaults.standard.object(forKey:"localPaths59") as? [String:[String]] ?? [:]
+    @Published private(set) var status59=""
+    private var streak59=UserDefaults.standard.object(forKey:"localSeries59") as? [String:Int] ?? [:]
+    func learn59(_ name:String,_ path:[String])->Bool {
+        let key=PILesson.key(name)
+        guard keys59.count<24,key.count>=2,key.count<=28,keys59[key]==nil,
+            (1...5).contains(path.count),path.allSatisfy({apps59[$0] != nil}) else{
+            status59="Nom unique de 2 à 28 caractères et 1 à 5 apps. Maximum 24 touches.";return false
+        }
+        keys59[key]=path
+        UserDefaults.standard.set(keys59,forKey:"localPaths59")
+        status59="Pilote, touche "+key+" · "+path.joined(separator:" → ")+" → Master"
+        bridge57?.heard57(status59)
+        return true
+    }
+    func remove59(_ key:String){
+        guard !moving57 else{return}
+        keys59.removeValue(forKey:key)
+        UserDefaults.standard.set(keys59,forKey:"localPaths59")
+        streak59.removeValue(forKey:"touche "+key)
+        UserDefaults.standard.set(streak59,forKey:"localSeries59")
+        status59="Touche retirée."
+    }
+    func press59(_ name:String) async {
+        guard linked57,let reader=bridge57,let loop,isRunning,!moving57,!reader.thinking else{return}
+        _ = await route57("Pilote "+name,reader,loop)
+    }
+    private func score59(_ key:String,_ passed:Bool,_ reader:PIReader){
+        let n=passed ? min(99999,(streak59[key] ?? 0)+1) : 0
+        streak59[key]=n
+        UserDefaults.standard.set(streak59,forKey:"localSeries59")
+        let level=["6 Feedback","7 Feedback+Rule","8 Rule","1 Rule+Model","2 Model"][min(n,4)]
+        status59=key+" · "+level+" · série "+String(n)
+        reader.heard57(status59)
+    }
     @Published private(set) var linked57=false
     private weak var bridge57: PIReader?
     private var token57=UUID()
@@ -224,6 +260,16 @@ final class SessionController: ObservableObject {
         guard let phrase=VideoSpeech.command(raw) else{return true}
         let q=PILesson.key(phrase)
         guard !moving57,!reader.thinking else{return true}
+        if q=="relais gpt" || q=="relais g p t" || q=="prepare le relais" {
+            await reader.handoff59()
+            return true
+        }
+        if q=="nouveau raccourci" || q=="cree un raccourci" {
+            guard UIApplication.shared.applicationState == .active,let url=URL(string:"shortcuts://create-shortcut") else{return true}
+            let opened=await UIApplication.shared.open(url,options:[:])
+            reader.receipt57(opened ? "Éditeur demandé. Contenu du raccourci non vérifié.":"Éditeur indisponible.")
+            return true
+        }
         if q=="contexte" || q=="montre le contexte" || q.hasPrefix("cherche dans les notes ") {
             reader.heard57(phrase)
             await reader.context58(q.hasPrefix("cherche") ? String(q.dropFirst("cherche dans les notes ".count)) : "")
@@ -248,9 +294,18 @@ final class SessionController: ObservableObject {
             return true
         }
         let me=Bundle.main.bundleIdentifier ?? ""
-        let apps=["ouvre safari":"com.apple.mobilesafari","ouvre fichiers":"com.apple.DocumentsApp","ouvre calculatrice":"com.apple.calculator","ouvre chatgpt":"com.openai.chat","ouvre chat gpt":"com.openai.chat","retour master":me,"retour a la master":me,"reviens a la master":me]
+        let apps=["ouvre notion":"notion.id","ouvre raccourcis":"com.apple.shortcuts","ouvre safari":"com.apple.mobilesafari","ouvre fichiers":"com.apple.DocumentsApp","ouvre calculatrice":"com.apple.calculator","ouvre chatgpt":"com.openai.chat","ouvre chat gpt":"com.openai.chat","retour master":me,"retour a la master":me,"reviens a la master":me]
+        let lookup=["recherche notion","ouvre la recherche notion","recherche dans notion"].contains(q)
+        var path=[String]()
+        if q.hasPrefix("touche ") {
+            let name=String(q.dropFirst(7))
+            guard let list=keys59[name],(1...5).contains(list.count),list.allSatisfy({apps59[$0] != nil}) else{
+                reader.receipt57("Touche inconnue.");return true
+            }
+            path=list.compactMap{apps59[$0]}+[me]
+        }
         let circuit=["circuit ipad","circuit i pad","parcours ipad","parcours i pad"].contains(q)
-        let trip=circuit || ["aller retour safari","aller retour sur safari","teste safari"].contains(q)
+        let trip=lookup || !path.isEmpty || circuit || ["aller retour safari","aller retour sur safari","teste safari"].contains(q)
         let scan=["inspecte l ecran","observe l ecran","lis l ecran","etat ecran"].contains(q)
         guard trip || scan || apps[q] != nil else{
             reader.heard57(phrase)
@@ -260,10 +315,17 @@ final class SessionController: ObservableObject {
         intentTicket=UUID()
         let epoch=token57
         moving57=true
-        defer {if token57==epoch {moving57=false}}
+        var passed=false
+        defer {
+            if trip {score59(q,passed,reader)}
+            if token57==epoch {moving57=false}
+        }
         reader.heard57(phrase)
         if trip {await reader.context58(show:false)}
-        let targets:[String] = circuit ? ["com.apple.mobilesafari","com.apple.DocumentsApp",me] : trip ? ["com.apple.mobilesafari",me] : [apps[q] ?? ""]
+        var targets:[String] = circuit ? ["com.apple.mobilesafari","com.apple.DocumentsApp",me] : trip ? ["com.apple.mobilesafari",me] : [apps[q] ?? ""]
+        if lookup {targets=["notion.id",me]}
+        if !path.isEmpty {targets=path}
+        if trip {reader.heard57("2 Model → 3 Model+Action · "+targets.joined(separator:" → "))}
         do {
             let start=Date()
             var expected=me
@@ -293,14 +355,40 @@ final class SessionController: ObservableObject {
                     return true
                 }
                 let message="Écran observé · "+actual.appBundleID+" · "+String(actual.elements.count)+" éléments"
+                if lookup && target=="notion.id" {
+                    try await Task.sleep(nanoseconds:600_000_000)
+                    guard token57==epoch,self.loop === loop else{return true}
+                    let a=try await phone.observe(includeImage:false)
+                    try await Task.sleep(nanoseconds:250_000_000)
+                    let b=try await phone.observe(includeImage:false)
+                    guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
+                    if !PIStableSearch59.field(b) {
+                        guard let move=PIStableSearch59.action(a,b) else{
+                            reader.receipt57("Recherche Notion absente, ambiguë ou instable. Aucun toucher.");return true
+                        }
+                        try await phone.perform(move,decidedFrom:b)
+                        reader.heard57("4 Action · Recherche Notion")
+                    }
+                    var valid=false
+                    for _ in 0..<4 {
+                        try await Task.sleep(nanoseconds:400_000_000)
+                        guard token57==epoch,self.loop === loop else{return true}
+                        let next=try await phone.observe(includeImage:false)
+                        guard token57==epoch,self.loop === loop,next.appBundleID==target else{return true}
+                        if PIStableSearch59.field(next){valid=true;break}
+                    }
+                    guard valid else{reader.receipt57("Champ de recherche Notion non confirmé.");return true}
+                    reader.heard57("5 Action+Feedback · champ de recherche Notion observé. Aucune saisie.")
+                }
                 expected=actual.appBundleID
                 reader.receipt57(message)
                 show(.listening,"iCTRL",heard:message)
             }
             if trip {
+                passed=true
                 let ms=Int(Date().timeIntervalSince(start)*1000)
                 reader.heard57("Parcours vérifié · "+String(targets.count)+" cibles · "+String(ms)+" ms")
-                await reader.context58(show:false)
+                await reader.context58(show:false,after:true)
                 if reader.retain112 {await reader.save112()}
             }
         }catch{
