@@ -868,7 +868,7 @@ struct PIMasterReader:View {
             }
             if reader.ready && reader.dialog && !reader.chain54 {
                 if session.linked57 {
-                    Text("61 · iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
+                    Text((Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—")+" · iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
                     PilotDeck59(reader:reader)
                     Text(session.label).font(.caption).lineLimit(2)
                 } else {
