@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 64.
+// Modified for the local reader and opt-in cross-app voice session, build 65.
 import UIKit
 import FoundationModels
 import ActionModels
@@ -214,7 +214,7 @@ final class SessionController: ObservableObject {
         status59="Touche retirée."
     }
     func press59(_ name:String) async {
-        guard linked57,let reader=bridge57,let loop,isRunning,!moving57,!reader.thinking else{return}
+        guard linked57,let reader=bridge57,let loop,isRunning,(steerable65 || !moving57),!reader.thinking else{return}
         _ = await route57("Pilote "+name,reader,loop,button:name)
     }
     private func score59(_ key:String,_ passed:Bool,_ reader:PIReader){
@@ -230,6 +230,10 @@ final class SessionController: ObservableObject {
     private var token57=UUID()
     private var lastRoute63=[String]()
     private var moving57=false
+    private var routeTask65:Task<Void,Never>?
+    private var queue65=PISteer65()
+    @Published private(set) var steerable65=false
+    @Published private(set) var notice65=""
     private var expiry57:Task<Void,Never>?
 
     func link57(_ reader:PIReader) async {
@@ -260,6 +264,14 @@ final class SessionController: ObservableObject {
         guard let phrase=button ?? VideoSpeech.command(raw) else{return true}
         let original63=PILesson.key(phrase)
         let clean63=PIKey63.clean(original63)
+        if steerable65 {
+            reader.heard57(phrase)
+            let note=queue65.control(clean63,apps:apps59) ?? "Parcours actif · dis pause, reprends ou annule le parcours."
+            notice65=note
+            reader.receipt57(note)
+            if queue65.cancelled {steerable65=false}
+            return true
+        }
         var q=original63
         if let key=PIKey63.replay(clean63,keys:Set(keys59.keys)){q="touche "+key}
         guard !moving57,!reader.thinking else{
@@ -359,7 +371,8 @@ final class SessionController: ObservableObject {
             }
             path=list.compactMap{apps59[$0]}+[me]
         }
-        let circuit=["circuit ipad","circuit i pad","parcours ipad","parcours i pad"].contains(q)
+        let guided65=["circuit guide","parcours guide"].contains(clean63)
+        let circuit=guided65 || ["circuit ipad","circuit i pad","parcours ipad","parcours i pad"].contains(q)
         let probe64=["test notion","teste notion","aller retour notion"].contains(q)
         let trip=probe64 || lookup || !path.isEmpty || circuit || ["aller retour safari","aller retour sur safari","teste safari"].contains(q)
         let scan=["inspecte l ecran","observe l ecran","lis l ecran","etat ecran"].contains(q)
@@ -371,30 +384,58 @@ final class SessionController: ObservableObject {
         intentTicket=UUID()
         let epoch=token57
         moving57=true
-        var passed=false
-        defer {
-            if trip && token57==epoch {
-                score59(q,passed,reader)
-                if reader.retain112 {Task {await reader.save112()}}
-            }
-            if token57==epoch {moving57=false}
-        }
-        reader.heard57(phrase)
-        if trip {lastRoute63=[];await reader.context58(show:false)}
         var targets:[String] = circuit ? ["com.apple.mobilesafari","com.apple.DocumentsApp",me] : trip ? ["com.apple.mobilesafari",me] : [apps[q] ?? ""]
         if lookup || probe64 {targets=["notion.id",me]}
         if !path.isEmpty {targets=path}
+        queue65=PISteer65(targets)
+        steerable65=trip && !lookup
+        notice65=guided65 ? "Pause automatique après Safari" : ""
+        let originalTargets=targets
+        let routeName=q
+        routeTask65=Task { @MainActor [weak self] in
+            guard let self,self.token57==epoch,!Task.isCancelled else{return}
+            _ = await self.runRoute65(reader,loop,phone,originalTargets,routeName,phrase,me,epoch,trip,lookup,guided65)
+        }
+        return true
+    }
+
+    private func runRoute65(_ reader:PIReader,_ loop:AgentLoop,_ phone:RunnerClient,_ targets:[String],_ q:String,_ phrase:String,_ me:String,_ epoch:UUID,_ trip:Bool,_ lookup:Bool,_ guided65:Bool) async ->Bool {
+        var passed=false
+        defer {
+            if token57==epoch {
+                if trip && !queue65.cancelled {
+                    score59(queue65.edited ? "parcours modifié" : q,passed,reader)
+                }
+                if trip && reader.retain112 {Task {await reader.save112()}}
+                moving57=false
+                routeTask65=nil
+                steerable65=false
+                notice65=""
+                queue65=PISteer65()
+            }
+        }
+        reader.heard57(phrase)
+        if trip {lastRoute63=[];await reader.context58(show:false)}
+        guard token57==epoch,!Task.isCancelled else{return true}
         if trip {reader.heard57("2 Model → 3 Model+Action · "+targets.joined(separator:" → "))}
         var phase62="observation initiale"
         do {
             let start=Date()
             var expected=me
             var departed=false
-            for target in targets {
+            var verified65=[String]()
+            while let target=queue65.remaining.first {
+                if queue65.paused {
+                    try await Task.sleep(nanoseconds:150_000_000)
+                    continue
+                }
+                let revision65=queue65.revision
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
                 phase62="lecture avant "+target
                 let seen=try await phone.observe(includeImage:false)
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
+                guard queue65.take(revision65)==target else{continue}
+                if queue65.remaining.isEmpty {steerable65=false}
                 let origin=seen.appBundleID.isEmpty ? "identifiant vide":seen.appBundleID
                 let first=trip && expected==me
                 if first {
@@ -416,6 +457,7 @@ final class SessionController: ObservableObject {
                         guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
                         reader.heard57(accepted64 ? "Notion · demande native acceptée, écran à vérifier" : "Notion · lien indisponible, essai iCTRL")
                     }
+                    if queue65.cancelled && !accepted64 {return true}
                     if !accepted64 {
                         do {try await phone.launchKnown61(target)}
                         catch let failure as RunnerError {
@@ -479,12 +521,20 @@ final class SessionController: ObservableObject {
                     guard valid else{reader.receipt57("Champ de recherche Notion non confirmé.");return true}
                     reader.heard57("5 Action+Feedback · champ de recherche Notion observé. Aucune saisie.")
                 }
+                if queue65.cancelled {return true}
+                verified65.append(target)
                 expected=actual.appBundleID
                 reader.heard57("4 Action → 5 Action+Feedback · cible contrôlée")
                 reader.receipt57(message)
                 show(.listening,"iCTRL",heard:message)
+                if guided65 && verified65.count==1 && target=="com.apple.mobilesafari" && queue65.revision==0 {
+                    notice65=queue65.control("pause",apps:apps59) ?? ""
+                    reader.receipt57(notice65)
+                }
             }
+            guard token57==epoch,!Task.isCancelled,!queue65.cancelled else{return true}
             if trip {
+                let targets=verified65
                 passed=true
                 lastRoute63=lookup ? [] : targets.dropLast().compactMap{target in apps59.first(where:{$0.value==target})?.key}
                 if lastRoute63.count != targets.count-1 {lastRoute63=[]}
@@ -670,6 +720,11 @@ final class SessionController: ObservableObject {
     private func teardown() async {
         lastRoute63=[]
         token57=UUID()
+        routeTask65?.cancel()
+        routeTask65=nil
+        queue65=PISteer65()
+        steerable65=false
+        notice65=""
         expiry57?.cancel()
         expiry57=nil
         moving57=false
@@ -933,6 +988,7 @@ final class SessionController: ObservableObject {
         switch event {
         case .partial(let text):
             if phase == .listening { show(.listening, "Listening", heard: text) }
+            if linked57 && moving57 {return}
             if filteringVideo {
                 if VideoSpeech.interruptsCountdown(text) {
                     await loop.cancelPendingConfirmation()

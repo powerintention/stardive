@@ -1,4 +1,4 @@
-# Modified for cross-app local voice sessions, build 64.
+# Modified for cross-app local voice sessions, build 65.
 name: Stardive
 options:
   deploymentTarget:
@@ -23,8 +23,8 @@ settings:
   base:
     CODE_SIGN_STYLE: Automatic
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.8.41"
-    CURRENT_PROJECT_VERSION: "64"
+    MARKETING_VERSION: "1.8.42"
+    CURRENT_PROJECT_VERSION: "65"
 targets:
   Stardive:
     type: application

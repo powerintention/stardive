@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 64.
+// Modified for the local reader and opt-in cross-app voice session, build 65.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -727,8 +727,13 @@ private struct PilotDeck59: View {
         VStack(alignment:.leading,spacing:4){
             ScrollView(.horizontal,showsIndicators:true){
                 HStack {
+                    if session.steerable65 {
+                        ForEach(["Pause","Reprends","Ajoute Calculatrice","Annule le parcours"],id:\.self){name in
+                            Button(name){Task{await session.press59(name)}}
+                        }
+                    }
                     Button("＋ Touche"){edit.toggle()}
-                    ForEach(["Test Notion","Aller retour Safari","Mes touches","Observe l écran","Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
+                    ForEach(["Circuit guidé","Test Notion","Aller retour Safari","Mes touches","Observe l écran","Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
                         Button(name){Task{await session.press59(name)}}
                     }
                     ForEach(Array(session.keys59.keys.sorted()),id:\.self){name in
@@ -736,6 +741,7 @@ private struct PilotDeck59: View {
                     }
                 }.buttonStyle(.borderedProminent)
             }
+            if !session.notice65.isEmpty {Text(session.notice65).font(.caption)}
             if edit {
                 Text("1 à 5 apps, retour automatique. Les noms et les séries restent sur cet appareil.").font(.caption)
                 TextField("Nom de la touche",text:$alias).textFieldStyle(.roundedBorder)
