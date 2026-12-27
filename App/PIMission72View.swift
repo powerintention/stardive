@@ -20,9 +20,23 @@ struct PIMission72View:View {
                 Button("Relire l’étape dans la Master"){Task{await flow.preview72(reader)}}.disabled(!ready)
                 if let s=flow.stage72 {
                     Text(s.header).bold()
+                    Text(s.identity).font(.caption2)
+                    if s.isDraft {Text("E03 · une carte, une phrase. Sélectionne une image du Labo ou la capture iCTRL. En cas de doute, le brouillon est bloqué.").bold()}
                     Text(s.permanent).font(.footnote)
                     Text(s.trail.joined(separator:" → ")+" · "+s.user+" · "+(s.sim ? "horaires libres":"créneaux ACT")).font(.caption)
                     ForEach(Array(s.refs.enumerated()),id:\.offset){ row in Text(row.element).font(.caption).textSelection(.enabled) }
+                }
+            }
+            if let d=flow.draftScroll73 {
+                Section("Défilement proposé") {
+                    Text(d.source+" · vers le "+d.direction+" · "+d.anchors.joined(separator:" / "))
+                    Button("Confirmer cette démonstration"){flow.acceptScroll73()}.disabled(!ready)
+                }
+            }
+            if let d=flow.book.gesture73 {
+                Section("Défilement appris") {
+                    Text(d.source+" · vers le "+d.direction+" · "+d.anchors.joined(separator:" / "))
+                    Button("Oublier le défilement",role:.destructive){flow.forgetScroll73()}.disabled(!ready)
                 }
             }
             if flow.stage72 != nil {
@@ -61,6 +75,8 @@ struct PIMission72View:View {
                 if useModel && flow.image69 != nil {Text("Image du Labo").tag(1)}
                 if session.linked57 {
                     Text("iCTRL · textes visibles").tag(2)
+                    Text("Observer mon défilement").tag(4)
+                    if flow.book.gesture73 != nil {Text("Rejouer un défilement").tag(5)}
                     if useModel {Text("iCTRL · une image et texte").tag(3)}
                 }
             }.onChange(of:input){_,_ in apps=[];steps=1}
@@ -76,10 +92,11 @@ struct PIMission72View:View {
             }
             if input>=2 {
                 Text("Uniquement en plein écran sur du contenu non sensible. Touche les apps dans l’ordre souhaité. Retour à Stardive après lecture.").font(.caption)
-                ForEach(PIFlow67.sources.keys.sorted(),id:\.self){name in
+                if input==4 {Text("Sur la page test, attends 3 secondes, fais un petit défilement vertical, puis ne touche plus rien. Deux lignes dont une liée à la recherche doivent rester visibles.")}
+                ForEach(input>=4 ? ["Safari","Notes"]:PIFlow67.sources.keys.sorted(),id:\.self){name in
                     Button((apps.firstIndex(of:name).map{String($0+1)+" · "} ?? "+ ")+name){
                         if apps.contains(name) {apps.removeAll{$0==name}}
-                        else if input==3 {apps=[name]} else{apps.append(name)}
+                        else if input>=3 {apps=[name]} else{apps.append(name)}
                     }
                 }
             }
@@ -91,13 +108,13 @@ struct PIMission72View:View {
                 if input>=2 {consent=true} else {launch()}
             }.disabled(input>=2 && (apps.isEmpty || !session.linked57))
             .confirmationDialog("Ouverture réelle · "+apps.joined(separator:" → ")+" → Stardive",isPresented:$consent,titleVisibility:.visible){
-                Button(input==3 ? "Ouvrir et analyser une capture":"Ouvrir et lire le texte visible"){launch()}
+                Button(input==5 ? "Autoriser un défilement réel unique":(input==3 ? "Ouvrir et analyser une capture":"Ouvrir et lire le texte visible")){launch()}
             }message:{Text("Les extraits et la synthèse rejoignent la Master locale. Une image peut inclure des notifications. Vérifie la liste et la page ouverte.")}
             Text("Avec iCTRL, « Pilote, analyse le parcours » traite une étape relue avec le GGUF sans ouvrir d’app. « Pilote, stop Flow » interrompt la suite.").font(.caption)
         }
     }
     private func launch(){
-        session.mission72(reader,count:input==0 ? steps:1,model:useModel,file:input==1,sources:input>=2 ? apps:[],visual:input==3,seconds:input==0 && steps>1 ? seconds:0)
+        session.mission72(reader,count:input==0 ? steps:1,model:useModel,file:input==1,sources:input>=2 ? apps:[],visual:input==3,seconds:input==0 && steps>1 ? seconds:0,gesture:input==4 ? 1:(input==5 ? 2:0))
         apps=[]
     }
 }

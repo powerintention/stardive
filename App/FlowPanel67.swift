@@ -61,7 +61,7 @@ private struct FlowPanel67:View {
                 if tab==0 {watch}
                 if tab==1 {video}
                 if tab==2 {memory}
-            }.navigationTitle("FloW  ·  72").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle("FloW  ·  73").navigationBarTitleDisplayMode(.inline)
             .toolbar{ToolbarItem(placement:.confirmationAction){Button("Fermer"){dismiss()}}}
             .onAppear{source=flow.book.source;goal=flow.book.goal}
             .confirmationDialog("Effacer le carnet FloW et la veille ?",isPresented:$erase){

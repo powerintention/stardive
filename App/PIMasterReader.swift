@@ -191,11 +191,11 @@ struct PITranscript56: FileDocument {
         guard ready,foreground61 else{return nil}
         return try? await call46("return window.piNotesVersion131 || ''",[:])
     }
-    func readIndex68(_ q:String,doc:Int,version:String) async -> String? {
+    func readIndex68(_ q:String,doc:Int,version:String,user:String="Moi") async -> String? {
         guard ready,foreground61 else{return nil}
         let gen=generation112
-        let code="return window.piNotesVersion131===expected ? window.piRead131?.(q,doc) || '' : ''"
-        guard let answer=try? await call46(code,["expected":version,"q":q,"doc":String(doc)]),
+        let code="return window.piNotesVersion131===expected ? window.piRead131?.(q,doc,userName) || '' : ''"
+        guard let answer=try? await call46(code,["expected":version,"q":q,"doc":String(doc),"userName":user]),
               gen==generation112,!answer.isEmpty,answer.count<=2400 else{return nil}
         return answer
     }

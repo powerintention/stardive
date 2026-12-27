@@ -1,5 +1,6 @@
 // Opt-in local memory. No tool use from screen content or generated text.
 import SwiftUI
+import Vision
 import FoundationModels
 import RunnerClient
 import StardiveProtocol
@@ -47,7 +48,7 @@ import StardiveProtocol
     }
     func wipe(){
         clearStudio69()
-        note72="";stage72=nil;stats72=""
+        note72="";stage72=nil;stats72="";draftScroll73=nil;motionSent73=false
         extra70="";owner70="Moi"
         book=Flow.Book()
         queryResult=""
@@ -286,6 +287,25 @@ import StardiveProtocol
     @Published private(set) var stage72:Mission72.Step?
     @Published private(set) var stats72=""
     @Published var note72=""
+    @Published private(set) var draftScroll73:PIScroll73.Rule?
+    private var motionSent73=false
+    func acceptScroll73(){
+        guard !active,let rule=draftScroll73 else{return}
+        book.gesture73=rule;draftScroll73=nil;save()
+    }
+    func forgetScroll73(){if !active {book.gesture73=nil;draftScroll73=nil;save()}}
+    private func read73(_ data:Data) async throws->String{
+        try await Task.detached(priority:.userInitiated){
+            let r=VNRecognizeTextRequest()
+            r.recognitionLevel = .accurate
+            r.recognitionLanguages=["fr-FR"]
+            r.usesLanguageCorrection=false
+            try VNImageRequestHandler(data:data,options:[:]).perform([r])
+            let lines=r.results ?? []
+            guard lines.count==1,let word=lines.first?.topCandidates(1).first,word.confidence>=0.65 else{throw PIAsset.Issue("Il faut une carte nette avec une seule ligne et deux rôles.")}
+            return word.string
+        }.value
+    }
     func preview72(_ reader:PIReader) async {
         guard !active,!analyzing else{return}
         stage72=nil
@@ -313,13 +333,19 @@ import StardiveProtocol
         book.lenses70=Array(items.prefix(48));save()
         status="Piste validée pour ce profil. Retrait dans Notes."
     }
-    func mission72(_ reader:PIReader,steps:Int,model:Bool,file:Bool,phone:RunnerClient?,sources:[String],visual:Bool,seconds:Int=0){
-        guard !active,!analyzing,!reader.thinking,let frame=stage72,reader.foreground61,
+    func mission72(_ reader:PIReader,steps:Int,model:Bool,file:Bool,phone:RunnerClient?,sources:[String],visual:Bool,seconds:Int=0,gesture:Int=0){
+        guard !active,!analyzing,!reader.thinking,let frame=stage72,reader.foreground61,frame.uid != nil,
+              !frame.isDraft || ((visual || file) && gesture==0 && steps==1 && model),
+              gesture==0 || ((gesture==1 || gesture==2) && sources.count==1 && !visual && !file),
               [0,5,30,300,900,7200].contains(seconds),(1...56).contains(steps),sources.count<=4,Set(sources).count==sources.count,
               sources.allSatisfy({Flow.sources[$0] != nil}),sources.isEmpty || (phone != nil && steps==1),
               !file || (image69 != nil && sources.isEmpty && model && steps==1),
               !visual || (sources.count==1 && model && steps==1) else{status="Relis une étape dans la Master et vérifie la portée.";return}
+        if gesture==2 {
+            guard let source=sources.first,let rule=book.gesture73,rule.applies(frame,source) else{status="Règle absente ou hors de cette intention.";return}
+        }
         let shot=file ? image69:nil
+        motionSent73=false;draftScroll73=nil
         let question=note72
         let pathKey=PIAsset.selected("GGUF"),projKey=PIAsset.selected("mmproj")
         let path=(try? PIAsset.location(pathKey).path) ?? ""
@@ -398,9 +424,13 @@ import StardiveProtocol
                     return reply
                 },sample:{s in
                     if let phone,!sources.isEmpty {
-                        return try await self.observe72(phone,reader,s,sources,visual,check)
+                        var sample=try await self.observe72(phone,reader,s,sources,visual,gesture,check)
+                        if s.isDraft,let img=sample.image {sample.reading=try await self.read73(img)}
+                        return sample
                     }
-                    return Mission72.Sensor(shot==nil ? "":"Image locale sélectionnée",image:shot)
+                    var sample=Mission72.Sensor(shot==nil ? "":"Image locale sélectionnée",image:shot)
+                    if s.isDraft,let img=shot {sample.reading=try await self.read73(img)}
+                    return sample
                 },memory:{s in
                     PIStudio69.suggestion(self.book.lenses70 ?? [],user:s.user,q:s.query,version:s.version)?.terms ?? ""
                 },infer:{prompt,picture,cap in
@@ -436,11 +466,11 @@ import StardiveProtocol
                 self.status="\(done) étape(s) confirmée(s) dans le parcours. Relis les bilans."
                 reader.heard57(self.status)
             }catch{
-                if self.generation==id {self.status="Pause · "+error.localizedDescription+" Vérifie la dernière étape."}
+                if self.generation==id {self.draftScroll73=nil;self.status=(self.motionSent73 ? "Un geste demandé, aucune répétition. ":"")+"Pause · "+error.localizedDescription+" Vérifie la dernière étape."}
             }
         }
     }
-    private func observe72(_ phone:RunnerClient,_ reader:PIReader,_ step:Mission72.Step,_ sources:[String],_ visual:Bool,_ check:@MainActor () throws ->Void) async throws ->Mission72.Sensor {
+    private func observe72(_ phone:RunnerClient,_ reader:PIReader,_ step:Mission72.Step,_ sources:[String],_ visual:Bool,_ gesture:Int,_ check:@MainActor () throws ->Void) async throws ->Mission72.Sensor {
         guard let me=Bundle.main.bundleIdentifier,reader.foreground61 else{throw Mission72.Fault("Master absente.")}
         var expected=me
         let end=ContinuousClock.now.advanced(by:.seconds(70))
@@ -489,6 +519,38 @@ import StardiveProtocol
             let b=try await phone.flowObservation67()
             try test()
             guard PIStudio69.safePair(a,b,app:app),try await focus()==app else{throw Mission72.Fault("Contexte instable.")}
+            if gesture != 0 {
+                guard sources.count==1,["Notes","Safari"].contains(source),!step.isDraft else{throw Mission72.Fault("Périmètre du geste invalide.")}
+                let rule=self.book.gesture73
+                if gesture==1 {
+                    try await Task.sleep(nanoseconds:8_000_000_000)
+                } else {
+                    guard gesture==2,let rule,PIScroll73.matches(rule,a,b,source:source,step:step),
+                          try await focus()==app,abs(Date().timeIntervalSince(b.capturedAt))<2 else{
+                        throw Mission72.Fault("Repères déplacés, absents, ambigus ou expirés. Geste refusé.")
+                    }
+                    try test()
+                    self.motionSent73=true
+                    try await phone.perform(.swipe(rule.upward ? .up:.down),decidedFrom:b)
+                    try await Task.sleep(nanoseconds:1_250_000_000)
+                }
+                guard try await focus()==app else{throw Mission72.Fault("Focus perdu lors de la mesure.")}
+                let c=try await phone.flowObservation67()
+                try await Task.sleep(nanoseconds:420_000_000)
+                try test()
+                let d=try await phone.flowObservation67()
+                guard try await focus()==app else{throw Mission72.Fault("Fenêtre de contrôle absente.")}
+                if gesture==1 {
+                    guard let proposed=PIScroll73.learn(a,b,c,d,source:source,step:step) else{throw Mission72.Fault("Mouvement non démontré. Deux lignes inchangées doivent rester visibles.")}
+                    self.draftScroll73=proposed
+                    evidence.append(source+" · défilement observé vers le "+proposed.direction+"\n"+proposed.anchors.joined(separator:"\n"))
+                } else {
+                    guard let rule,PIScroll73.verified(rule,a,b,c,d,source:source,step:step) else{throw Mission72.Fault("Geste transmis. Effet inconnu. Ne pas répéter.")}
+                    evidence.append(source+" · deux repères déplacés vers le "+rule.direction+"\n"+rule.anchors.joined(separator:"\n"))
+                }
+                continue
+            }
+
             if let text=Mission72.excerpt(a,b,source:source,query:step.query) {evidence.append(text)}
             else if visual {evidence.append(source+" · image seule")}
             else {throw Mission72.Fault("Aucun passage stable lié à la recherche dans "+source+". Reviens à la Master.")}
@@ -504,11 +566,13 @@ import StardiveProtocol
         if visionRunning69 {pi_dialog_cancel();visionRunning69=false}
         pilotTask69?.cancel();pilotTask69=nil;visionTicket69=UUID()
         if usesGGUF {pi_dialog_cancel();usesGGUF=false}
+        if active {draftScroll73=nil}
         generation=UUID()
         running?.cancel();running=nil
         analysis?.cancel();analysis=nil;analyzing=false
         active=false;waiting=false;approved=false
         status=sent ? "Stop · geste déjà transmis ou en transit. Arrête aussi la lecture dans Safari." : "En pause · aucun redémarrage automatique"
+        if motionSent73 {status="Geste déjà demandé. Vérifie sa conséquence. Aucun nouvel essai.";motionSent73=false}
         sent=false;save()
     }
     func unavailable(){if !active {status="Active Pilote iPad · iCTRL en mode local et attends la fin des gestes."}}
@@ -555,14 +619,14 @@ import StardiveProtocol
                 guard self.generation==ticket,!Task.isCancelled else{return}
                 guard ContinuousClock.now<until,reader.foreground61,!reader.thinking else{self.status="Pause · délai ou premier plan. La progression est conservée.";return}
                 self.status="Note \(doc) · recherche dans les sections"
-                guard let first70=await reader.readIndex68(job.goal,doc:doc,version:job.version) else{
+                guard let first70=await reader.readIndex68(job.goal,doc:doc,version:job.version,user:job.owner70 ?? "Moi") else{
                     if self.generation==ticket {self.status="Index absent ou modifié. Reprise suspendue."}
                     return
                 }
                 guard self.generation==ticket,!Task.isCancelled else{return}
                 var extra:String?
                 if let alt=job.alias70 {
-                    guard let second=await reader.readIndex68(alt,doc:doc,version:job.version) else{
+                    guard let second=await reader.readIndex68(alt,doc:doc,version:job.version,user:job.owner70 ?? "Moi") else{
                         if self.generation==ticket {self.status="Piste interrompue · vérifie la version."};return
                     }
                     guard self.generation==ticket,!Task.isCancelled else{return}

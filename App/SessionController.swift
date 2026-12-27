@@ -232,11 +232,11 @@ final class SessionController: ObservableObject {
     @Published private(set) var scan66=""
     @Published private(set) var extracts66=[String:String]()
     let flow67=NativeFlow67()
-    func mission72(_ reader:PIReader,count:Int,model:Bool,file:Bool,sources:[String],visual:Bool,seconds:Int){
+    func mission72(_ reader:PIReader,count:Int,model:Bool,file:Bool,sources:[String],visual:Bool,seconds:Int,gesture:Int=0){
         if !sources.isEmpty || isRunning {
             guard linked57,strictLocal,isRunning,!moving57,phase == .listening,phone != nil,bridge57 === reader,piPocket==nil else{flow67.unavailable();return}
         }
-        flow67.mission72(reader,steps:count,model:model,file:file,phone:phone,sources:sources,visual:visual,seconds:seconds)
+        flow67.mission72(reader,steps:count,model:model,file:file,phone:phone,sources:sources,visual:visual,seconds:seconds,gesture:gesture)
     }
     func studio69(target:String?,allowed:Set<String>) {
         guard linked57,strictLocal,isRunning,!moving57,phase == .listening,let phone,let reader=bridge57,
@@ -352,6 +352,12 @@ final class SessionController: ObservableObject {
         if ["stop flow","stop flo","pause flow","pause flo","arrete flow","annule flow"].contains(clean63) {flow67.stop();reader.heard57(flow67.status);return true}
         if ["valide flow","valide flo","valide flot"].contains(clean63) {flow67.approve();return true}
         if ["bilan flow","bilan flo"].contains(clean63) {reader.heard57(flow67.status+" · "+flow67.stats);return true}
+        if original63.hasPrefix("brouillon ") {
+            guard !flow67.active,!flow67.analyzing,!moving57,strictLocal else{return true}
+            let status=try? await reader.fusion72("offer","speech",phrase)
+            reader.heard57(status=="OK" ? "Relis le sens dans Path Sequence puis touche Préparer E03.":"Ouvre Path Sequence. Dicte une seule relation avec deux prénoms.")
+            return true
+        }
         if ["analyse le parcours","analyse parcours","analyse cette etape"].contains(clean63) {
             guard !flow67.active,!flow67.analyzing,!moving57,strictLocal,piPocket==nil else{return true}
             let key57=token57

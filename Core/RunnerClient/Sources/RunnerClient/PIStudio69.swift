@@ -9,10 +9,10 @@ public enum PIStudio69 {
         let apps=Set("notes safari fichiers notion calculatrice chatgpt raccourcis stardive master youtube".split(separator:" ").map(String.init))
         let folded=q.folding(options:[.caseInsensitive,.diacriticInsensitive],locale:Locale(identifier:"fr_FR"))
         let tokens=folded.replacingOccurrences(of:"(\\d)\\s*h\\b",with:"$1 h",options:.regularExpression).split{!$0.isNumber && !$0.isLetter}.map(String.init)
-        let directional:Set<String>=["vers","depuis","puis","ensuite","avant","apres","remplace","remplacer","transferer","echanger","classer","comparer"]
+        let directional:Set<String>=["vers","depuis","puis","ensuite","avant","apres","remplace","remplacer","transferer","echanger","classer","comparer","rembourse","rembourser","payer","paie","autorise","via","heberge","donne","confie","envoie","vend","prete","invite","livre","soutient","doit","verse","aide","finance","donner"]
         let order=tokens.filter{apps.contains($0)}
-        if !directional.isDisjoint(with:tokens) {
-            let filler:Set<String>=["mon","ma","mes","le","la","les","un","une","du","de","des","peux","tu","retrouve","comment","maintenant","montre"]
+        if !directional.isDisjoint(with:tokens) || q.contains("→") || q.contains("->") {
+            let filler:Set<String>=["mon","ma","mes","le","la","les","un","une","du","de","des","peux","tu","retrouve","comment","maintenant","montre","merci"]
             return ["ordre"]+tokens.filter{!filler.contains($0)}
         }
         let base=tokens.filter{keys.contains($0) || $0.contains(where:{$0.isNumber})}

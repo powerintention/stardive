@@ -97,6 +97,7 @@ public enum PIFlow67 {
     }
     public struct Book:Codable {
         public var checkpoint72:String?
+        public var gesture73:PIScroll73.Rule?
         public var fusion72:[PIFusion72.Receipt]?
         public var lenses70:[PIStudio69.Lens]?
         public var jobs:[Reading]?

@@ -5,7 +5,7 @@ import StardiveProtocol
 final class PIFusion72Tests:XCTestCase {
     typealias U=PIFusion72
     func raw(_ n:Int=1,goal:String="Étudier")throws->String {
-        let d:[String:Any]=["version":"v","goal":goal,"must":String(repeating:"A",300)+" Sans envoi","context":"soir","node":"r4b1","role":"lecture","query":"preuve document","at":"now","step":n,"total":56,"user":"A","trail":["r4b1"],"sim":true,"refs":["première preuve"]]
+        let d:[String:Any]=["version":"v","goal":goal,"must":String(repeating:"A",count:300)+" Sans envoi","context":"soir","node":"r4b1","role":"lecture","query":"preuve document","at":"now","step":n,"total":56,"user":"A","trail":["r4b1"],"sim":true,"refs":["première preuve"]]
         return String(decoding:try JSONSerialization.data(withJSONObject:d),as:UTF8.self)
     }
     func testFields()throws{
