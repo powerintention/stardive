@@ -47,6 +47,7 @@ import StardiveProtocol
     }
     func wipe(){
         clearStudio69()
+        note72="";stage72=nil;stats72=""
         extra70="";owner70="Moi"
         book=Flow.Book()
         queryResult=""
@@ -280,6 +281,223 @@ import StardiveProtocol
             self.answer69=question+"\n"+answer+(rc==12 ? " […]":"")
         }
     }
+
+    typealias Mission72=PIFusion72
+    @Published private(set) var stage72:Mission72.Step?
+    @Published private(set) var stats72=""
+    @Published var note72=""
+    func preview72(_ reader:PIReader) async {
+        guard !active,!analyzing else{return}
+        stage72=nil
+        do {
+            let frame=try Mission72.read(try await reader.fusion72("peek","preview",""))
+            guard !active,!analyzing else{return}
+            stage72=frame
+            status="Étape relue · vérifie la portée avant de lancer."
+        } catch {status=error.localizedDescription}
+    }
+    func restore72(_ reader:PIReader) async {
+        guard !active,!analyzing,let blob=book.checkpoint72 else{return}
+        stage72=nil
+        if (try? await reader.fusion72("resume","restore",blob))=="OK" {
+            status="Copie restaurée en pause. Relis la mission."
+        }else{status="Ouvre un parcours vide dans la même Master."}
+    }
+    func learn72(_ r:Mission72.Receipt){
+        guard !active,book.fusion72?.contains(where:{$0==r})==true,r.novel else{return}
+        let lens=PIStudio69.Lens(user:r.source.user,question:r.source.query,terms:r.terms,version:r.source.version)
+        guard lens.usable else{status="Piste identique ou inutilisable.";return}
+        var items=book.lenses70 ?? []
+        items.removeAll{$0.user==lens.user && $0.question==lens.question && $0.version==lens.version}
+        items.insert(lens,at:0)
+        book.lenses70=Array(items.prefix(48));save()
+        status="Piste validée pour ce profil. Retrait dans Notes."
+    }
+    func mission72(_ reader:PIReader,steps:Int,model:Bool,file:Bool,phone:RunnerClient?,sources:[String],visual:Bool,seconds:Int=0){
+        guard !active,!analyzing,!reader.thinking,let frame=stage72,reader.foreground61,
+              [0,5,30,300,900,7200].contains(seconds),(1...56).contains(steps),sources.count<=4,Set(sources).count==sources.count,
+              sources.allSatisfy({Flow.sources[$0] != nil}),sources.isEmpty || (phone != nil && steps==1),
+              !file || (image69 != nil && sources.isEmpty && model && steps==1),
+              !visual || (sources.count==1 && model && steps==1) else{status="Relis une étape dans la Master et vérifie la portée.";return}
+        let shot=file ? image69:nil
+        let question=note72
+        let pathKey=PIAsset.selected("GGUF"),projKey=PIAsset.selected("mmproj")
+        let path=(try? PIAsset.location(pathKey).path) ?? ""
+        let proj=(try? PIAsset.location(projKey).path) ?? ""
+        guard !model || (!path.isEmpty && (!(file || visual) || !proj.isEmpty)) else{
+            status="Vérifie le GGUF choisi et, pour une image, sa projection.";return
+        }
+        let epoch=pi_dialog_epoch()
+        let id=UUID();generation=id;active=true;usesGGUF=model;sent=false
+        let timer=ContinuousClock.now
+        let limit=timer.advanced(by:.seconds(steps>1 ? 604800:7200))
+        let label=model ? "GGUF local · "+String(pathKey.prefix(8)):"Extraits · sans modèle"
+        let loads=pi_loads72(),hits=pi_hits72()
+        status="FloW · "+label;stats72=""
+        running=Task { @MainActor in
+            let oldIdle=UIApplication.shared.isIdleTimerDisabled
+            let awake=steps>1 && (seconds>0 || !frame.sim)
+            if awake {UIApplication.shared.isIdleTimerDisabled=true}
+            var idle=Duration.zero
+            var lease:UInt64=0
+            var count=0
+            var inferenceCount=0
+            defer {
+                if awake {UIApplication.shared.isIdleTimerDisabled=oldIdle}
+                if lease != 0 {let released=lease;Task.detached {pi_unpin72(released)}}
+                if self.generation==id {
+                    self.active=false;self.running=nil;self.usesGGUF=false
+                    self.stats72="\(count) bilan(s) relu(s) · \(inferenceCount) appels · \(pi_loads72() &- loads) chargement(s) · \(pi_hits72() &- hits) réutilisation(s) du GGUF · \(timer.duration(to:.now).components.seconds) s · dont attente \(idle.components.seconds) s"
+                    self.stage72=nil
+                }
+            }
+            @MainActor func check() throws {
+                try Task.checkCancellation()
+                guard self.generation==id,ContinuousClock.now<limit else{throw CancellationError()}
+                if model {
+                    let heat=ProcessInfo.processInfo.thermalState
+                    guard heat != .serious && heat != .critical else{throw Mission72.Fault("Pause thermique.")}
+                    guard pi_dialog_epoch()==epoch,PIAsset.selected("GGUF")==pathKey,
+                          !(visual || file) || PIAsset.selected("mmproj")==projKey else{throw Mission72.Fault("Moteur interrompu ou changé.")}
+                }
+            }
+            do {
+                try check()
+                if model {
+                    lease=pi_pin72(path,epoch)
+                    guard lease != 0 else{throw Mission72.Fault("Modèle occupé.")}
+                }
+                let done=try await Mission72.run(first:frame,count:steps,model:label,note:question,generate:model,guardRun:check,pace:{step in
+                    let delay=step < 0 ? 15:seconds
+                    if delay==0 {return}
+                    let begin=ContinuousClock.now
+                    let planned=begin.advanced(by:.seconds(delay))
+                    var previous=begin
+                    defer {idle += begin.duration(to:.now)}
+                    repeat {
+                        try check()
+                        guard reader.foreground61 else{throw Mission72.Fault("Fenêtre inactive.")}
+                        let remain=ContinuousClock.now.duration(to:planned)
+                        self.status="\(count) bilan(s) · "+(step < 0 ? "créneau ACT, prochain contrôle":"prochaine étape")+" dans \(max(0,remain.components.seconds)) s · Stop pour reprendre la main."
+                        try await Task.sleep(for:min(.seconds(1),max(.milliseconds(1),remain)))
+                        let now=ContinuousClock.now
+                        guard previous.duration(to:now) < .seconds(5), reader.foreground61 else{throw Mission72.Fault("Interruption de l’horloge. Reprise manuelle.")}
+                        previous=now
+                    } while previous<planned
+                },page:{op,key,arg in
+                    try check()
+                    if op=="commit" {self.status="Bilan en cours de rattachement à la Master."}
+                    let reply=try await reader.fusion72(op,key,arg)
+                    try check()
+                    if op=="confirm" && reply=="OK" && self.remember {
+                        let data=try await reader.fusion72("checkpoint",key,"")
+                        try check()
+                        guard !data.isEmpty,data.utf16.count<=250000 else{throw Mission72.Fault("Copie de reprise absente. Relis le dernier bilan.")}
+                        self.book.checkpoint72=data
+                    }
+                    return reply
+                },sample:{s in
+                    if let phone,!sources.isEmpty {
+                        return try await self.observe72(phone,reader,s,sources,visual,check)
+                    }
+                    return Mission72.Sensor(shot==nil ? "":"Image locale sélectionnée",image:shot)
+                },memory:{s in
+                    PIStudio69.suggestion(self.book.lenses70 ?? [],user:s.user,q:s.query,version:s.version)?.terms ?? ""
+                },infer:{prompt,picture,cap in
+                    try check()
+                    guard reader.foreground61 else{throw Mission72.Fault("Reviens dans la Master.")}
+                    inferenceCount+=1
+                    self.status="Étape \(frame.step+count) · "+(cap==60 ? "recherche":"synthèse")+" · "+label
+                    let (rc,raw)=await Task.detached(priority:.userInitiated){ () -> (Int32,String) in
+                        var out=[CChar](repeating:0,count:8192)
+                        let code:Int32
+                        if let picture {
+                            var warm:Int32=0
+                            code=picture.withUnsafeBytes {buf in
+                                pi_vision69(path,proj,prompt,buf.bindMemory(to:UInt8.self).baseAddress,Int32(picture.count),&out,8192,epoch,1,&warm)
+                            }
+                        } else {code=pi_dialog(path,prompt,&out,8192,epoch,Int32(cap))}
+                        return (code,String(cString:out))
+                    }.value
+                    try check()
+                    let reply=(raw.components(separatedBy:"</think>").last ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
+                    guard rc==0,!reply.isEmpty,!reply.contains("<think>") else{
+                        throw Mission72.Fault(rc==6 ? "Contexte trop grand. Raccourcis la mission. Aucun indispensable tronqué.":"Inférence incomplète · code \(rc).")
+                    }
+                    return reply
+                },saved:{r in
+                    count+=1
+                    var entries=self.book.fusion72 ?? []
+                    entries.insert(r,at:0)
+                    self.book.fusion72=Array(entries.prefix(56))
+                    self.save()
+                })
+                try check()
+                self.status="\(done) étape(s) confirmée(s) dans le parcours. Relis les bilans."
+                reader.heard57(self.status)
+            }catch{
+                if self.generation==id {self.status="Pause · "+error.localizedDescription+" Vérifie la dernière étape."}
+            }
+        }
+    }
+    private func observe72(_ phone:RunnerClient,_ reader:PIReader,_ step:Mission72.Step,_ sources:[String],_ visual:Bool,_ check:@MainActor () throws ->Void) async throws ->Mission72.Sensor {
+        guard let me=Bundle.main.bundleIdentifier,reader.foreground61 else{throw Mission72.Fault("Master absente.")}
+        var expected=me
+        let end=ContinuousClock.now.advanced(by:.seconds(70))
+        var evidence=[String]()
+        var photo:Data?
+        @MainActor func test()throws{
+            try check()
+            guard ContinuousClock.now<end else{throw Mission72.Fault("Mandat de lecture expiré.")}
+        }
+        @MainActor func focus() async throws ->String {
+            try test()
+            let info=try await phone.call("device_info",[:],timeout:3)
+            try test()
+            guard let value=PIStudio69.focus(info) else{throw Mission72.Fault("Écran verrouillé ou application inconnue.")}
+            return value
+        }
+        @MainActor func change(_ app:String) async throws {
+            guard try await focus()==expected else{throw Mission72.Fault("L’application a changé.")}
+            try test()
+            try await phone.launchKnown61(app)
+            for _ in 0..<12 {
+                try await Task.sleep(nanoseconds:400_000_000)
+                let seen=try await focus()
+                if seen==app && (app != me || reader.foreground61) {expected=app;return}
+                if seen != expected && seen != app {break}
+            }
+            throw Mission72.Fault("Ouverture non confirmée. Aucune répétition.")
+        }
+        for source in sources {
+            guard let app=Flow.sources[source] else{throw Mission72.Fault("Source inconnue.")}
+            self.status="Lecture autorisée · "+source
+            try await change(app)
+            try test()
+            let a=try await phone.flowObservation67()
+            try test()
+            guard Flow.safe(a,app:app) else{throw Mission72.Fault("Fenêtre incompatible.")}
+            if visual {
+                guard try await focus()==app else{throw Mission72.Fault("Focus perdu avant capture.")}
+                let image=try await phone.observe(includeImage:true)
+                try test()
+                guard PIStudio69.safePair(a,image,app:app),let jpeg=image.jpeg else{throw Mission72.Fault("Image écartée.")}
+                photo=try PIAsset.thumbnail(jpeg)
+            }
+            try await Task.sleep(nanoseconds:380_000_000)
+            try test()
+            let b=try await phone.flowObservation67()
+            try test()
+            guard PIStudio69.safePair(a,b,app:app),try await focus()==app else{throw Mission72.Fault("Contexte instable.")}
+            if let text=Mission72.excerpt(a,b,source:source,query:step.query) {evidence.append(text)}
+            else if visual {evidence.append(source+" · image seule")}
+            else {throw Mission72.Fault("Aucun passage stable lié à la recherche dans "+source+". Reviens à la Master.")}
+        }
+        try await change(me)
+        try test()
+        return Mission72.Sensor(evidence.joined(separator:"\n"),image:photo)
+    }
+
 
     func approve(){if waiting { approved=true }}
     func stop(){

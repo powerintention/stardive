@@ -180,6 +180,13 @@ struct PITranscript56: FileDocument {
         if result != "OK" {heard57("Ouvre une Master compatible pour importer les extraits.")}
         return result=="OK"
     }
+    func fusion72(_ op:String,_ key:String,_ arg:String) async throws ->String {
+        guard ready,foreground61,!busy,!thinking else{throw PIAsset.Issue("Reviens dans la Master active.")}
+        let gen=generation112
+        let result=try await call46("return await window.piFusion72?.(operation,ticket,value) || ''",["operation":op,"ticket":key,"value":arg])
+        guard ready,gen==generation112,foreground61 else{throw PIAsset.Issue("La Master active a changé.")}
+        return result
+    }
     func indexVersion68() async -> String? {
         guard ready,foreground61 else{return nil}
         return try? await call46("return window.piNotesVersion131 || ''",[:])
@@ -621,7 +628,7 @@ struct PITranscript56: FileDocument {
                 try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
                 let dst=dir.appendingPathComponent("Master.html")
                 let data=try Data(contentsOf:src)
-                try data.write(to:dst,options:[.atomic,.completeFileProtection])
+                try PIBridge72.prepare(data).write(to:dst,options:[.atomic,.completeFileProtection])
                 return dst
             }.value
             if Task.isCancelled { try? FileManager.default.removeItem(at:url.deletingLastPathComponent());return }

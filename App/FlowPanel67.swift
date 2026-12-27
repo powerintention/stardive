@@ -28,7 +28,7 @@ private struct FlowPanel67:View {
     @State private var erase=false
     @State private var sent=""
     @State private var note=""
-    @State private var tab=4
+    @State private var tab=5
     @State private var localModel=false
     private var rows:[PIFlow67.Entry] {
         flow.book.search(q,after:window==0 ? .distantPast:Date().addingTimeInterval(-Double(window)*60))
@@ -50,17 +50,18 @@ private struct FlowPanel67:View {
                         Button("STOP iCTRL et micro",role:.destructive){Task{await session.stop()}}
                     } else {Text("Active Pilote iPad · iCTRL en mode local dans la Master pour lire l’écran et agir.").font(.footnote)}
                     Picker("Panneau",selection:$tab){
-                        Text("Labo").tag(4)
+                        Text("Mission").tag(5);Text("Labo").tag(4)
                         Text("Notes").tag(3)
                         Text("Veille").tag(0);Text("Vidéo").tag(1);Text("Mémoire").tag(2)
                     }.pickerStyle(.menu)
                 }
+                if tab==5 {PIMission72View(flow:flow,reader:reader)}
                 if tab==4 {PIStudioView69(flow:flow)}
                 if tab==3 {documents}
                 if tab==0 {watch}
                 if tab==1 {video}
                 if tab==2 {memory}
-            }.navigationTitle("FloW  ·  71").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle("FloW  ·  72").navigationBarTitleDisplayMode(.inline)
             .toolbar{ToolbarItem(placement:.confirmationAction){Button("Fermer"){dismiss()}}}
             .onAppear{source=flow.book.source;goal=flow.book.goal}
             .confirmationDialog("Effacer le carnet FloW et la veille ?",isPresented:$erase){

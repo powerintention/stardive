@@ -57,14 +57,73 @@ static void initBackend(){
     static std::once_flag once;
     std::call_once(once,[]{llama_backend_init();});
 }
-static void evict69();
+#include <atomic>
+#include <chrono>
+// Optional, explicitly requested warm vision pair. Never retains the image, tokens or KV state.
+struct VisualPair69 {
+    std::string path,projection;
+    std::unique_ptr<llama_model,decltype(&llama_model_free)> model{nullptr,llama_model_free};
+    std::unique_ptr<mtmd_context,decltype(&mtmd_free)> vision{nullptr,mtmd_free};
+};
+static std::unique_ptr<VisualPair69> loaded69;
+static std::atomic<uint64_t> loads72{0},hits72{0};
+static uint64_t lease72=0,serial72=0;
+static std::string pinned72;
+uint64_t pi_loads72(void){return loads72.load();}
+uint64_t pi_hits72(void){return hits72.load();}
+static void evict69(){loaded69.reset();}
+static void endLease72(){lease72=0;pinned72.clear();evict69();}
+void pi_release69(void){
+    std::lock_guard<std::mutex> hold(intentLock);
+    if (!lease72) evict69();
+}
+uint64_t pi_pin72(const char *path,uint64_t epoch) try {
+    std::unique_lock<std::mutex> hold(intentLock,std::try_to_lock);
+    if(!hold || !path || !*path || lease72 || pi_dialog_epoch()!=epoch)return 0;
+    if(loaded69 && loaded69->path!=path)evict69();
+    pinned72=path;
+    if(++serial72==0)++serial72;
+    return lease72=serial72;
+} catch(...){return 0;}
+void pi_unpin72(uint64_t ticket) {
+    std::lock_guard<std::mutex> hold(intentLock);
+    if(ticket && ticket==lease72)endLease72();
+}
+// Must be created after the lock and before any per-request contexts.
+struct Weights72 {
+    bool retain;
+    explicit Weights72(bool keep):retain(keep || lease72!=0){}
+    ~Weights72(){if(!retain)evict69();}
+    int open(const char *path,const char *projection=nullptr){
+        if(!path || !*path || (lease72 && pinned72!=path))return 11;
+        if(!loaded69 || loaded69->path!=path) {
+            evict69();
+            auto pair=std::make_unique<VisualPair69>();
+            pair->path=path;
+            auto mp=llama_model_default_params();mp.n_gpu_layers=0;mp.use_mmap=true;
+            pair->model.reset(llama_model_load_from_file(path,mp));
+            if(!pair->model || !llama_model_has_decoder(pair->model.get()) || llama_model_has_encoder(pair->model.get()))return 1;
+            loaded69=std::move(pair);++loads72;
+        }else ++hits72;
+        if(projection && *projection && (!loaded69->vision || loaded69->projection!=projection)){
+            loaded69->vision.reset();loaded69->projection.clear();
+            auto vp=mtmd_context_params_default();vp.use_gpu=false;vp.n_threads=3;vp.warmup=false;
+            loaded69->vision.reset(mtmd_init_from_file(projection,loaded69->model.get(),vp));
+            if(!loaded69->vision || !mtmd_support_vision(loaded69->vision.get())){loaded69->vision.reset();return 4;}
+            loaded69->projection=projection;
+        }
+        return 0;
+    }
+};
+
 static int pi_decode(bool plan,const char *path,const char *projector,const char *text,const uint8_t *image,int length,char *output,int capacity) try {
     std::lock_guard<std::mutex> guard(intentLock);
-    evict69();
+    if(!path || !text || !output || capacity<2 || length<0 || (length && (!image || !projector || !*projector)))return 9;
     initBackend();
-    auto mp=llama_model_default_params(); mp.n_gpu_layers=0; mp.use_mmap=true;
-    std::unique_ptr<llama_model,decltype(&llama_model_free)> model(llama_model_load_from_file(path,mp),llama_model_free);
-    if(!model || !llama_model_has_decoder(model.get()) || llama_model_has_encoder(model.get())) return 1;
+    Weights72 weights(loaded69 && loaded69->path==path);
+    const int err=weights.open(path,length ? projector : nullptr);
+    if(err)return err;
+    auto &model=loaded69->model;
     auto cp=llama_context_default_params();
     cp.n_ctx=2048; cp.n_batch=512; cp.n_threads=3; cp.n_threads_batch=3;
     std::unique_ptr<llama_context,decltype(&llama_free)> ctx(llama_init_from_model(model.get(),cp),llama_free);
@@ -78,9 +137,7 @@ static int pi_decode(bool plan,const char *path,const char *projector,const char
     if(n<=0 || n>=buf.size()) return 3;
     std::string prompt(buf.data(),n);
     if(length) {
-        auto vp=mtmd_context_params_default(); vp.use_gpu=false; vp.n_threads=3; vp.warmup=false;
-        std::unique_ptr<mtmd_context,decltype(&mtmd_free)> vision(mtmd_init_from_file(projector,model.get(),vp),mtmd_free);
-        if(!vision || !mtmd_support_vision(vision.get())) return 4;
+        auto &vision=loaded69->vision;
         std::unique_ptr<mtmd_bitmap,decltype(&mtmd_bitmap_free)> bitmap(mtmd_helper_bitmap_init_from_buf(vision.get(),image,length),mtmd_bitmap_free);
         if(!bitmap) return 5;
         const mtmd_bitmap *img=bitmap.get();
@@ -127,20 +184,6 @@ int pi_plan(const char *path,const char *text,char *output,int capacity) {
     return pi_decode(true,path,"",text,nullptr,0,output,capacity);
 }
 
-#include <atomic>
-#include <chrono>
-// Optional, explicitly requested warm vision pair. Never retains the image, tokens or KV state.
-struct VisualPair69 {
-    std::string path,projection;
-    std::unique_ptr<llama_model,decltype(&llama_model_free)> model{nullptr,llama_model_free};
-    std::unique_ptr<mtmd_context,decltype(&mtmd_free)> vision{nullptr,mtmd_free};
-};
-static std::unique_ptr<VisualPair69> loaded69;
-static void evict69(){ loaded69.reset(); } // intentLock must be held
-void pi_release69(void) {
-    std::lock_guard<std::mutex> hold(intentLock);
-    evict69();
-}
 int pi_vision69(const char *path,const char *projector,const char *text,const uint8_t *image,
                 int length,char *output,int capacity,uint64_t epoch,int keep,int *warm) try {
     if(!path || !projector || !text || !image || length<1 || length>2097152 || !output || capacity<16 || !warm) return 9;
@@ -151,23 +194,13 @@ int pi_vision69(const char *path,const char *projector,const char *text,const ui
     auto stop=[&](){return epoch!=pi_dialog_epoch() || std::chrono::steady_clock::now()>=end;};
     if(stop())return 10;
     initBackend();
-    std::unique_ptr<VisualPair69> pair;
-    if(keep && loaded69 && loaded69->path==path && loaded69->projection==projector) {
-        pair=std::move(loaded69);*warm=1;
-    } else {
-        evict69();
-        pair=std::make_unique<VisualPair69>();
-        pair->path=path;pair->projection=projector;
-        auto mp=llama_model_default_params();mp.n_gpu_layers=0;mp.use_mmap=true;
-        pair->model.reset(llama_model_load_from_file(path,mp));
-        if(!pair->model || !llama_model_has_decoder(pair->model.get()) || llama_model_has_encoder(pair->model.get()))return 1;
-        if(stop())return 10;
-        auto vp=mtmd_context_params_default();vp.use_gpu=false;vp.n_threads=3;vp.warmup=false;
-        pair->vision.reset(mtmd_init_from_file(projector,pair->model.get(),vp));
-        if(!pair->vision || !mtmd_support_vision(pair->vision.get()))return 4;
-    }
+    if(!*projector)return 4;
+    *warm=loaded69 && loaded69->path==path && loaded69->projection==projector && loaded69->vision ? 1:0;
+    Weights72 weights(keep!=0);
+    const int err=weights.open(path,projector);
+    if(err)return err;
     if(stop())return 10;
-    auto *model=pair->model.get();auto *vision=pair->vision.get();
+    auto *model=loaded69->model.get();auto *vision=loaded69->vision.get();
     auto cp=llama_context_default_params();
     cp.n_ctx=2048;cp.n_batch=512;cp.n_threads=3;cp.n_threads_batch=3;
     std::unique_ptr<llama_context,decltype(&llama_free)> ctx(llama_init_from_model(model,cp),llama_free);
@@ -205,7 +238,6 @@ int pi_vision69(const char *path,const char *projector,const char *text,const ui
     if(stop())return 10;
     if(answer.empty())return 8;
     snprintf(output,capacity,"%s",answer.c_str());
-    if(keep)loaded69=std::move(pair);
     return complete?0:12;
 } catch(...) {return 9;}
 
@@ -220,12 +252,12 @@ int pi_dialog(const char *path,const char *text,char *output,int capacity,uint64
     auto stopped=[&](){return epoch!=pi_dialog_epoch() || Clock::now()>deadline;};
     std::unique_lock<std::mutex> lock(intentLock,std::try_to_lock);
     if(!lock)return 11;
-    evict69();
     if(stopped())return 10;
     initBackend();
-    auto mp=llama_model_default_params();mp.n_gpu_layers=0;mp.use_mmap=true;
-    std::unique_ptr<llama_model,decltype(&llama_model_free)> model(llama_model_load_from_file(path,mp),llama_model_free);
-    if(!model || !llama_model_has_decoder(model.get()) || llama_model_has_encoder(model.get()))return 1;
+    Weights72 weights(loaded69 && loaded69->path==path);
+    const int err=weights.open(path);
+    if(err)return err;
+    auto &model=loaded69->model;
     if(stopped())return 10;
     const auto vocab=llama_model_get_vocab(model.get());
     llama_chat_message msg{"user",text};

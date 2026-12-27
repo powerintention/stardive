@@ -6,6 +6,11 @@ extern "C" {
 // Added for the optional, read-only local image question path.
 int pi_vision69(const char *path,const char *projector,const char *text,const uint8_t *image,int length,char *output,int capacity,uint64_t epoch,int keep,int *warm);
 void pi_release69(void);
+// A generation-bound lease. No context or generated tokens are shared.
+uint64_t pi_pin72(const char *path,uint64_t epoch);
+void pi_unpin72(uint64_t ticket);
+uint64_t pi_loads72(void);
+uint64_t pi_hits72(void);
 uint64_t pi_dialog_epoch(void);
 void pi_dialog_cancel(void);
 int pi_dialog(const char *path,const char *text,char *output,int capacity,uint64_t epoch,int limit);
