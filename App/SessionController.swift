@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 59.
+// Modified for the local reader and opt-in cross-app voice session, build 60.
 import UIKit
 import ActionModels
 import AgentLoop
@@ -214,7 +214,7 @@ final class SessionController: ObservableObject {
     }
     func press59(_ name:String) async {
         guard linked57,let reader=bridge57,let loop,isRunning,!moving57,!reader.thinking else{return}
-        _ = await route57("Pilote "+name,reader,loop)
+        _ = await route57("Pilote "+name,reader,loop,button:name)
     }
     private func score59(_ key:String,_ passed:Bool,_ reader:PIReader){
         let n=passed ? min(99999,(streak59[key] ?? 0)+1) : 0
@@ -232,10 +232,8 @@ final class SessionController: ObservableObject {
 
     func link57(_ reader:PIReader) async {
         guard canConfigure,reader.ready,!reader.thinking,reader.dialog,!reader.chain54 else{return}
-        guard localOnly,!piPractice,!actOnly else{
-            problem="Quitte Essai vocal et ACT seul, puis sélectionne le mode local."
-            return
-        }
+        guard localOnly else{problem="Ouvre Master PI depuis l’accueil en mode local.";return}
+        status59="Session locale · gestes réels · ACT seul et essai vocal suspendus"
         reader.silence()
         await start(reader:reader, linked:true)
         guard isRunning,bridge57 === reader,let loop else{return}
@@ -250,16 +248,24 @@ final class SessionController: ObservableObject {
     }
 
     // Only a spoken instruction can enter this dispatcher. HTML returns no device instructions.
-    private func route57(_ raw:String,_ reader:PIReader,_ loop:AgentLoop) async ->Bool {
+    private func route57(_ raw:String,_ reader:PIReader,_ loop:AgentLoop,button:String?=nil) async ->Bool {
         guard isRunning,self.loop === loop else{return true}
         let key=PILesson.key(raw)
         if ["stop","pilote stop","arrete le pilote","pilote arrete le pilote","pilote fin de session"].contains(key){
             await stop()
             return true
         }
-        guard let phrase=VideoSpeech.command(raw) else{return true}
+        guard let phrase=button ?? VideoSpeech.command(raw) else{return true}
         let q=PILesson.key(phrase)
         guard !moving57,!reader.thinking else{return true}
+        if q.hasPrefix("apprends la touche ") {
+            let input=String(q.dropFirst("apprends la touche ".count)).components(separatedBy:" pour ")
+            if input.count==2 {
+                let route=input[1].components(separatedBy:" puis ").map{$0=="chatgpt" ? "chat gpt":$0}
+                _=learn59(input[0],route)
+            } else {status59="Exemple · apprends la touche bureau pour notion puis fichiers"}
+            return true
+        }
         if q=="relais gpt" || q=="relais g p t" || q=="prepare le relais" {
             await reader.handoff59()
             return true
@@ -300,7 +306,7 @@ final class SessionController: ObservableObject {
         if q.hasPrefix("touche ") {
             let name=String(q.dropFirst(7))
             guard let list=keys59[name],(1...5).contains(list.count),list.allSatisfy({apps59[$0] != nil}) else{
-                reader.receipt57("Touche inconnue.");return true
+                reader.receipt57("Touche inconnue. Dis Pilote, apprends la touche bureau pour Notion puis Fichiers.");return true
             }
             path=list.compactMap{apps59[$0]}+[me]
         }
@@ -317,7 +323,10 @@ final class SessionController: ObservableObject {
         moving57=true
         var passed=false
         defer {
-            if trip {score59(q,passed,reader)}
+            if trip {
+                score59(q,passed,reader)
+                if reader.retain112 {Task {await reader.save112()}}
+            }
             if token57==epoch {moving57=false}
         }
         reader.heard57(phrase)
@@ -381,6 +390,7 @@ final class SessionController: ObservableObject {
                     reader.heard57("5 Action+Feedback · champ de recherche Notion observé. Aucune saisie.")
                 }
                 expected=actual.appBundleID
+                reader.heard57("4 Action → 5 Action+Feedback · cible contrôlée")
                 reader.receipt57(message)
                 show(.listening,"iCTRL",heard:message)
             }
@@ -429,7 +439,7 @@ final class SessionController: ObservableObject {
             linked57=linked
             strictLocal = localOnly || reader != nil
             actSession = reader == nil && strictLocal && actOnly && !piPractice && listening
-            rehearsing = strictLocal && (piPractice || actSession || (reader != nil && !linked)) && listening
+            rehearsing = !linked && strictLocal && (piPractice || actSession || reader != nil) && listening
             let model: (any ActionModel)?
             if strictLocal {
                 model = nil

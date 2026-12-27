@@ -1,3 +1,4 @@
+// Modified for a direct, explicitly local entry to the reader, build 60.
 import SonioxSpeech
 import SwiftUI
 
@@ -40,12 +41,13 @@ struct ContentView: View {
                     }
                     if let stamp = session.actStamp { ACTLive(stamp:stamp) }
                     if session.localOnly { ACTMissionStatus(model:session.actMission) }
-                    if session.localOnly {
-                        Button("Master PI · ouvrir un HTML") { readingPI=true }
-                            .buttonStyle(.bordered)
-                            .disabled(!session.canConfigure)
-                            .fullScreenCover(isPresented:$readingPI){ PIMasterReader().environmentObject(session) }
+                    Button(session.localOnly ? "Master PI · ouvrir un HTML" : "Activer le mode local et ouvrir Master PI") {
+                        session.localOnly=true
+                        readingPI=true
                     }
+                    .buttonStyle(.bordered)
+                    .disabled(!session.canConfigure)
+                    .fullScreenCover(isPresented:$readingPI){ PIMasterReader().environmentObject(session) }
                     ModelPickers()
                         .disabled(!session.canConfigure)
 

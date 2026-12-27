@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 59.
+// Modified for the local reader and opt-in cross-app voice session, build 60.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -724,7 +724,7 @@ private struct PilotDeck59: View {
             ScrollView(.horizontal,showsIndicators:true){
                 HStack {
                     Button("＋ Touche"){edit.toggle()}
-                    ForEach(["Circuit iPad","Recherche Notion","Contexte","Relais GPT","Exporter"],id:\.self){name in
+                    ForEach(["Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
                         Button(name){Task{await session.press59(name)}}
                     }
                     ForEach(Array(session.keys59.keys.sorted()),id:\.self){name in
@@ -733,6 +733,7 @@ private struct PilotDeck59: View {
                 }.buttonStyle(.borderedProminent)
             }
             if edit {
+                Text("1 à 5 apps, retour automatique. Les noms et les séries restent sur cet appareil.").font(.caption)
                 TextField("Nom de la touche",text:$alias).textFieldStyle(.roundedBorder)
                 Text(route.joined(separator:" → ")+" → Master").font(.caption)
                 HStack {
@@ -751,7 +752,7 @@ private struct PilotDeck59: View {
                 }
             }
             if reader.review59 {
-                Text("Relais privé · relis et retire les informations sensibles").font(.caption)
+                Text("Relis et retire les informations sensibles. Copie locale 3 min, collage et envoi manuels.").font(.caption)
                 TextEditor(text:$reader.prompt59).frame(height:90).overlay(RoundedRectangle(cornerRadius:8).stroke(.secondary))
                 HStack {
                     Button("Copier et ouvrir ChatGPT"){
@@ -863,11 +864,14 @@ struct PIMasterReader:View {
             }
             if reader.ready && reader.dialog && !reader.chain54 {
                 if session.linked57 {
-                    Text("59 · iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
+                    Text("60 · iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
                     PilotDeck59(reader:reader)
                     Text(session.label).font(.caption).lineLimit(2)
                 } else {
-                    Button("Pilote iPad · iCTRL"){Task{await session.link57(reader)}}
+                    if session.piPractice || session.actOnly {
+                        Text("Ce bouton suspend l’essai vocal et ACT seul pour cette session.").font(.caption)
+                    }
+                    Button("Pilote iPad · iCTRL · gestes réels"){Task{await session.link57(reader)}}
                         .disabled(!session.canConfigure || reader.thinking || reader.busy)
                         .font(.subheadline)
                 }
