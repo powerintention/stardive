@@ -34,7 +34,7 @@ private struct FlowPanel67:View {
         flow.book.search(q,after:window==0 ? .distantPast:Date().addingTimeInterval(-Double(window)*60))
     }
     private var export:String {
-        rows.map{$0.date.ISO8601()+" · "+$0.source+"\n"+$0.body}.joined(separator:"\n\n")
+        rows.map{$0.date.ISO8601Format()+" · "+$0.source+"\n"+$0.body}.joined(separator:"\n\n")
     }
     var body:some View {
         NavigationStack {
@@ -137,11 +137,14 @@ private struct FlowPanel67:View {
     }
     private var memory:some View {
         Group {
-            Section("Carnet · \(flow.book.entries.count)/256"){
+            Section("Carnet"){
+                Text("\(flow.book.entries.count) entrées sur 256").font(.caption)
                 Toggle("Conserver sur cet appareil",isOn:$flow.remember)
                 Text("Fichier local protégé, exclu de la sauvegarde. Désactiver supprime ce fichier.").font(.caption)
                 TextField("Note personnelle",text:$note,axis:.vertical)
                 Button("Garder dans FloW"){flow.note(note);note=""}.disabled(note.isEmpty)
+            }
+            Section("Recherche locale"){
                 TextField("Filtrer ou poser une question",text:$q,axis:.vertical)
                 Picker("Période",selection:$window){
                     Text("Tout").tag(0);Text("10 min").tag(10);Text("2 h").tag(120);Text("24 h").tag(1440)
@@ -154,6 +157,8 @@ private struct FlowPanel67:View {
                 }.buttonStyle(.bordered).disabled(q.isEmpty || flow.analyzing)
                 if flow.analyzing {ProgressView("Lecture locale")}
                 if !flow.queryResult.isEmpty {Text(flow.queryResult).textSelection(.enabled)}
+            }
+            Section("Partage"){
                 if !rows.isEmpty {ShareLink(item:export){Text("Partager la sélection · \(rows.count)")}}
                 if !sent.isEmpty {Text(sent).font(.caption)}
                 Button("Effacer le carnet",role:.destructive){erase=true}
@@ -166,7 +171,7 @@ private struct FlowPanel67:View {
                         Button(item.accepted==true ? "✓ Utile":"Utile"){flow.rate(item.id,true)}
                         Button(item.accepted==false ? "✓ Écarté":"Écarter"){flow.rate(item.id,false)}
                         Button("Vers le fil"){
-                            Task{let ok=await reader.share67(item.source+" · "+item.date.ISO8601()+"\n"+item.body)
+                            Task{let ok=await reader.share67(item.source+" · "+item.date.ISO8601Format()+"\n"+item.body)
                                 sent=ok ? "Ajouté au fil de la Master." : "Ouvre la Master 131 au premier plan."}
                         }.disabled(!reader.ready)
                     }.buttonStyle(.borderless).font(.footnote)
