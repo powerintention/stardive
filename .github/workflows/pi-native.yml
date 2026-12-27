@@ -148,3 +148,13 @@ jobs:
         timeout-minutes: 15
         run: swift test --package-path Core/StardiveProtocol
 
+  runtime-check:
+    if: contains(github.event.head_commit.message, '[vision72]') && github.ref == 'refs/heads/pi/diagnostic-51'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Synthetic local CPU multimodal check
+        run: bash tools/pi-runtime-check.sh
