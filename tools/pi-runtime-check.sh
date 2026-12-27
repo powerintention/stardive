@@ -22,13 +22,15 @@ cp "$root/App/PINative.cpp" "$root/App/PINative.h" "$root/tools/pi-runtime-check
 cat >> llama.cpp/CMakeLists.txt <<'END'
 
 add_subdirectory(tools/mtmd)
-add_executable(piprobe PINative.cpp pi-runtime-check.cpp ../whisper.cpp/src/whisper.cpp)
-target_include_directories(piprobe PRIVATE ../whisper.cpp/include tools/mtmd include ggml/include)
-target_compile_definitions(piprobe PRIVATE WHISPER_VERSION="1.8.4")
-target_compile_features(piprobe PRIVATE cxx_std_17)
-target_link_libraries(piprobe PRIVATE mtmd llama ggml)
+add_library(piengine SHARED PINative.cpp ../whisper.cpp/src/whisper.cpp)
+add_executable(piprobe pi-runtime-check.cpp)
+target_link_libraries(piprobe PRIVATE piengine)
+target_include_directories(piengine PRIVATE ../whisper.cpp/include tools/mtmd include ggml/include)
+target_compile_definitions(piengine PRIVATE WHISPER_VERSION="1.8.4")
+target_compile_features(piengine PRIVATE cxx_std_17)
+target_link_libraries(piengine PRIVATE mtmd llama ggml)
 END
-cmake -S llama.cpp -B out -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DGGML_OPENMP=OFF -DGGML_BLAS=OFF -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF
+cmake -S llama.cpp -B out -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON -DGGML_NATIVE=ON -DGGML_OPENMP=OFF -DGGML_BLAS=OFF -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=OFF
 cmake --build out -j 4 --target piprobe
 python3 - <<'PY'
 import zlib,struct
@@ -50,3 +52,22 @@ echo iVBORw0KGgoAAAANSUhEUgAAAoAAAAEwCAMAAAAQMTD5AAAC31BMVEX////w8fIUJDdGU2JDT1+
 echo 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 | base64 --decode > C.png
 probe=$(find out -type f -name piprobe -print -quit)
 timeout 300 "$probe" SmolVLM-500M-Instruct-Q8_0.gguf mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+# Reuse the same source files as iOS, on CPU, without a connection to a phone or a user's Master.
+swiftc --version
+if ! command -v tesseract >/dev/null; then
+  sudo apt-get -qq update
+  sudo apt-get -y -qq install --no-install-recommends tesseract-ocr tesseract-ocr-eng
+fi
+for letter in A B C; do
+  tesseract "$letter.png" stdout --psm 7 > "$letter.txt"
+done
+cp "$root/App/PINative.h" .
+printf 'module CModel { header "PINative.h" export * }\n' > module.modulemap
+cp "$root/Core/StardiveProtocol/Sources/StardiveProtocol/Contract.swift" .
+for name in JSONValue PIFlow67 PIStudio69 PIFusion72 PIScroll73; do
+  sed '/^import StardiveProtocol$/d' "$root/Core/RunnerClient/Sources/RunnerClient/$name.swift" > "$name.swift"
+done
+lib=$(dirname "$(find out -name 'libpiengine.so' -print -quit)")
+swiftc -parse-as-library -I . -L "$lib" -lpiengine -o runner *.swift "$root/tools/MissionProbe.swift"
+LD_LIBRARY_PATH="$lib:$PWD/out/bin" ./runner SmolVLM-500M-Instruct-Q8_0.gguf mmproj-SmolVLM-500M-Instruct-Q8_0.gguf
+

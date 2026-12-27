@@ -19,7 +19,12 @@ public enum PIFusion72 {
         public var isDraft:Bool {payer != nil || payee != nil}
         public func matches(_ text:String)->Bool {
             guard let payer,let payee else{return false}
-            let x=text.lowercased().split(whereSeparator:{$0.isWhitespace}).joined(separator:" ").trimmingCharacters(in:CharacterSet(charactersIn:"."))
+            var x=text.lowercased().split(whereSeparator:{$0.isWhitespace}).joined(separator:" ")
+            if x.hasSuffix("."){x.removeLast()}
+            if (x.hasPrefix("\"") && x.hasSuffix("\"")) || (x.hasPrefix("«") && x.hasSuffix("»")) || (x.hasPrefix("“") && x.hasSuffix("”")){
+                x=String(x.dropFirst().dropLast()).trimmingCharacters(in:.whitespaces)
+                if x.hasSuffix("."){x.removeLast()}
+            }
             let a=payer.lowercased(),b=payee.lowercased()
             return a != b && (x==a+" rembourse "+b || x==a+" doit rembourser "+b)
         }
@@ -164,8 +169,9 @@ public enum PIFusion72 {
                 try guardRun()
                 guard validField(answer,1500) else{throw Fault("Sortie manquante ou trop longue.")}
             } else {answer="Recherche locale · vérifie les sources ci-dessous."}
-            let safeAnswer=s.isDraft ? verified:answer
-            let report=[s.identity,s.header,model,safeAnswer,excerpts,sensor.text].filter{!$0.isEmpty}.joined(separator:"\n")
+            let safeAnswer=s.isDraft ? verified+"\nProcédure non validée. Les rapprochements proposés restent à vérifier.":answer
+            let shown=s.isDraft ? chosen.filter{$0.localizedCaseInsensitiveContains("rembours")}.map{String($0.prefix(125))}.joined(separator:"\n"):excerpts
+            let report=[s.identity,s.header,model,safeAnswer,shown,s.isDraft ? "Double lecture des rôles":sensor.text].filter{!$0.isEmpty}.joined(separator:"\n")
             guard validField(report,5400) else{throw Fault("Bilan trop volumineux.")}
             try guardRun()
             let wrote=try await page("commit",key,report)

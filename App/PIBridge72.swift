@@ -154,7 +154,7 @@ window.piFusion72=(op,key,arg='')=>{
  banner.textContent='FloW · bilan à relire sur cette étape.'
  return 'OK'
 }
-component('p',explain,'FloW 73 · choisis une étape lue et ouvre le volet natif FloW → Mission. Le bilan reste dans la copie compacte. Relis le texte avant toute validation.')
+component('p',explain,'FloW 74 · choisis une étape lue et ouvre le volet natif FloW → Mission. Le bilan reste dans la copie compacte. Relis le texte avant toute validation.')
 
 
  job=engine.create(goal.value,must.value,'',plan.value,start.value,true)
@@ -162,7 +162,7 @@ component('p',explain,'FloW 73 · choisis une étape lue et ouvre le volet natif
 (#"""
 ⏳ Path Sequence · 7 jours
 """#,#"""
-⏳ Path Sequence · 7 jours · FloW 73
+⏳ Path Sequence · 7 jours · FloW 74
 """#),
 (#"""
 window.piRead131=function(q,doc){

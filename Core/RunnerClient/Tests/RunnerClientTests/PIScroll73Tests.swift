@@ -40,6 +40,10 @@ final class PIScroll73Tests:XCTestCase {
         let message="Nina rembourse Hugo"
         let frame=try raw(message,intent:"draft")
         let s=try U.read(frame)
+        XCTAssertTrue(s.matches("\"Nina rembourse Hugo\"."))
+        XCTAssertTrue(s.matches(" « Nina rembourse Hugo. » "))
+        XCTAssertFalse(s.matches("Nina rembourse Hugo ou Leo."))
+        XCTAssertFalse(s.matches("Hugo rembourse Nina"))
         for fault in ["none","ocr","vision","readback","ambiguous"]{
             var writes=0,stored=0,data=""
             let reversed="Hugo rembourse Nina"
