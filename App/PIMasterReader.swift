@@ -17,6 +17,78 @@ import AVFoundation
     fileprivate var directory:URL?
     fileprivate var originals=[String:URL]()
     fileprivate var volume=0
+    struct Saved112: Codable {
+        let data:String
+        let log:[String]
+        let reply:String
+    }
+    @Published var retain112=false
+    @Published var state112=""
+    @Published var restore112=false
+    @Published var confirm112=false
+    @Published var remove112=false
+    private var generation112=UUID()
+    private var writing112=0
+    private var root112:URL {FileManager.default.urls(for:.applicationSupportDirectory,in:.userDomainMask)[0].appendingPathComponent("LocalSession112",isDirectory:true)}
+    private var file112:URL {root112.appendingPathComponent("current.json")}
+    private var page112:URL {root112.appendingPathComponent("Last.html")}
+    var saved112:Bool { FileManager.default.fileExists(atPath:file112.path) }
+    var pageSaved112:Bool { FileManager.default.fileExists(atPath:page112.path) }
+    func openLast112() async {await open(page112)}
+    func forget112(){
+        generation112=UUID()
+        retain112=false
+        do {
+            if FileManager.default.fileExists(atPath:root112.path){try FileManager.default.removeItem(at:root112)}
+            state112="Copie locale supprimée."
+        } catch {state112="Suppression impossible."}
+    }
+    private func protect112() throws {
+        var dir=root112
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        var v=URLResourceValues()
+        v.isExcludedFromBackup=true
+        try dir.setResourceValues(v)
+    }
+    func save112(_ manual:Bool=false) async {
+        guard ready,manual || retain112 else{return}
+        let gen=generation112
+        writing112 += 1
+        let n=writing112
+        do {
+            let text=try await call46("return window.PIPilot42?.save112?.() ?? ''",[:])
+            guard generation112==gen,writing112==n,ready else{return}
+            guard !text.isEmpty,let page=allowed else{state112="HTML sans sauvegarde compatible.";return}
+            let b=try JSONEncoder().encode(Saved112(data:text,log:lines53,reply:playback53))
+            guard b.count<=8000000 else{state112="Copie trop grande. Sauvegarde précédente conservée.";return}
+            try protect112()
+            if manual {
+                let content=try Data(contentsOf:page,options:.mappedIfSafe)
+                try content.write(to:page112,options:[.atomic,.completeFileProtection])
+            }
+            try b.write(to:file112,options:[.atomic,.completeFileProtection])
+            guard try Data(contentsOf:file112)==b else{throw CocoaError(.fileReadCorruptFile)}
+            retain112=true
+            state112="Session enregistrée · "+Date().formatted(date:.omitted,time:.standard)
+        } catch {if gen==generation112 {state112="Sauvegarde locale en échec. Garde la page ouverte."}}
+    }
+    func load112() async {
+        guard ready,!chain54,!thinking else{return}
+        let gen=generation112
+        do {
+            let s=try JSONDecoder().decode(Saved112.self,from:Data(contentsOf:file112))
+            let msg=try await call46("return window.PIPilot42?.load112?.(saved) ?? 'HTML incompatible.'",["saved":s.data])
+            guard gen==generation112 else{return}
+            state112=msg
+            guard msg.hasPrefix("OK ·") else{return}
+            lines53=s.log
+            playback53=s.reply
+            last46=s.reply
+            retain112=true
+            await save112(true)
+        } catch {state112="Reprise impossible. Copie conservée."}
+    }
+
     private var serial=UUID()
     @Published var dialog=false
     @Published var aloud=true
@@ -304,7 +376,12 @@ import AVFoundation
         note="Lecture de ta demande…"
         task46=Task { @MainActor [weak self] in
             guard let self else{return}
-            defer {if self.serial==key {self.thinking=false}}
+            defer {
+                if self.serial==key {
+                    self.thinking=false
+                    if self.retain112 {Task {await self.save112()}}
+                }
+            }
             do {
                 guard self.serial==key,!Task.isCancelled else{return}
                 let json=try await self.call46("return window.PIPilot42.turn46(text)",["text":text])
@@ -402,6 +479,7 @@ import AVFoundation
     }
     func open(_ src:URL) async {
         guard !busy else {return}
+        if retain112 {await save112()}
         cancel46();dialog=false;last46="";output52=nil;report52=""
         busy=true
         defer { busy=false }
@@ -432,6 +510,7 @@ import AVFoundation
         } catch {note=error.localizedDescription}
     }
     func clear() {
+        generation112=UUID(); retain112=false; state112=""
         reset53()
         cancel46();last46=""
         serial=UUID()
@@ -490,7 +569,7 @@ struct PIMasterReader:View {
     var body: some View {
         VStack(spacing:6){
             HStack {
-                Button("Fermer"){dismiss()}.disabled(session.isStarting)
+                Button("Fermer"){Task{await reader.save112();dismiss()}}.disabled(session.isStarting || reader.busy || reader.thinking || reader.chain54)
                 Spacer()
                 Button("HTML"){choosing=true}.disabled(reader.chain54 || reader.busy || !session.canConfigure)
                 Spacer()
@@ -565,6 +644,19 @@ struct PIMasterReader:View {
                 }
             }
             if reader.chain54 {Text(reader.stage54).font(.caption).foregroundStyle(.secondary)}
+            if !reader.chain54 {
+                HStack {
+                    Menu("Mémoire"){
+                        if reader.pageSaved112 {Button("Rouvrir le HTML conservé"){Task{await reader.openLast112()}}}
+                        Button("Conserver cette session"){reader.confirm112=true}.disabled(!reader.ready)
+                        if reader.saved112 {
+                            Button("Restaurer ici"){reader.restore112=true}.disabled(!reader.ready)
+                            Button("Supprimer la copie",role:.destructive){reader.remove112=true}
+                        }
+                    }.disabled(reader.busy || reader.thinking || !session.canConfigure)
+                    Text(reader.state112).font(.caption).lineLimit(2)
+                }.font(.subheadline)
+            }
             if !reader.lines53.isEmpty {
                 HStack {
                     Button("Transcription"){history53=true}
@@ -608,6 +700,18 @@ struct PIMasterReader:View {
             }
         }
         .onChange(of:phase){_,v in if v != .active {reader.interrupted53();reader.end54(session)};if v == .background { reader.stop55();reader.cancel46();Task{await session.stop()} } }
+        .alert("Garder cette session sur cet appareil ?",isPresented:$reader.confirm112){
+            Button("Conserver"){Task{await reader.save112(true)}}
+            Button("Annuler",role:.cancel){}
+        } message:{Text("Remplace la copie précédente. Le HTML, les dossiers, les réglages métier et la transcription sont sauvegardés localement. Actualisation après les tours de dialogue.")}
+        .alert("Transmettre les données au HTML ouvert ?",isPresented:$reader.restore112){
+            Button("Restaurer"){Task{await reader.load112()}}
+            Button("Annuler",role:.cancel){}
+        } message:{Text("Utilise uniquement une Master de confiance, sans mission en cours. Elle recevra les dossiers privés. La sauvegarde automatique reprendra.")}
+        .alert("Supprimer la sauvegarde et le HTML conservé ?",isPresented:$reader.remove112){
+            Button("Supprimer",role:.destructive){reader.forget112()}
+            Button("Annuler",role:.cancel){}
+        }
         .sheet(isPresented:$history53){
             NavigationStack {
                 ScrollView {
