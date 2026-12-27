@@ -1,3 +1,4 @@
+// Modified in build 61 for explicit, already resolved app identifiers.
 import Foundation
 import StardiveProtocol
 
@@ -185,6 +186,14 @@ extension RunnerClient: PhoneControl {
     /// Opens the app. The runner reports a refused open as a wrong or missing bundle id, which is
     /// also what it says on a locked phone; so after a refusal this asks `is_locked`, and throws
     /// `phoneLocked` when it is. Any other failure, or a failed check, is passed on as it came.
+    public func launchKnown61(_ id:String) async throws {
+        guard id.contains("."),id.utf8.count<=255,id.utf8.allSatisfy({ byte in
+            (48...57).contains(byte) || (65...90).contains(byte) || (97...122).contains(byte) || byte==45 || byte==46
+        }) else { throw RunnerError.invalidResponse("Invalid app identifier") }
+        try Task.checkCancellation()
+        try await launch(id)
+    }
+
     private func launch(_ bundleID: String) async throws {
         do {
             _ = try await call("launch_app", ["bundle_id": .string(bundleID)])

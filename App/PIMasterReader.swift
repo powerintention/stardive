@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 60.
+// Modified for the local reader and opt-in cross-app voice session, build 61.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -32,6 +32,10 @@ struct PITranscript56: FileDocument {
     fileprivate var directory:URL?
     fileprivate var originals=[String:URL]()
     fileprivate var volume=0
+    var foreground61:Bool {
+        guard ready,UIApplication.shared.applicationState == .active,let w=web.window else{return false}
+        return w.isKeyWindow && !w.isHidden && w.windowScene?.activationState == .foregroundActive
+    }
     @Published var review59=false
     @Published var prompt59=""
     func handoff59() async {
@@ -724,7 +728,7 @@ private struct PilotDeck59: View {
             ScrollView(.horizontal,showsIndicators:true){
                 HStack {
                     Button("＋ Touche"){edit.toggle()}
-                    ForEach(["Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
+                    ForEach(["Aller retour Safari","Observe l écran","Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
                         Button(name){Task{await session.press59(name)}}
                     }
                     ForEach(Array(session.keys59.keys.sorted()),id:\.self){name in
@@ -864,7 +868,7 @@ struct PIMasterReader:View {
             }
             if reader.ready && reader.dialog && !reader.chain54 {
                 if session.linked57 {
-                    Text("60 · iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
+                    Text("61 · iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
                     PilotDeck59(reader:reader)
                     Text(session.label).font(.caption).lineLimit(2)
                 } else {

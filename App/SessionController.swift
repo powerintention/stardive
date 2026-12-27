@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 60.
+// Modified for the local reader and opt-in cross-app voice session, build 61.
 import UIKit
 import ActionModels
 import AgentLoop
@@ -338,32 +338,49 @@ final class SessionController: ObservableObject {
         do {
             let start=Date()
             var expected=me
+            var departed=false
             for target in targets {
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
                 let seen=try await phone.observe(includeImage:false)
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
-                if trip && seen.appBundleID != expected {
-                    reader.receipt57("Premier plan modifié ou inattendu. Parcours interrompu.")
+                let origin=seen.appBundleID.isEmpty ? "identifiant vide":seen.appBundleID
+                let first=trip && expected==me
+                if first {
+                    let native=reader.foreground61
+                    reader.heard57("Départ · iCTRL "+origin+" · app signée "+me+" · fenêtre active "+String(native))
+                    guard native else{reader.receipt57("Master inactive. Reviens dans Stardive et touche Aller retour Safari.");return true}
+                } else if trip && seen.appBundleID != expected {
+                    reader.receipt57("Changement imprévu · attendu "+expected+" · observé "+origin)
                     return true
                 }
-                if !target.isEmpty && target != seen.appBundleID {
-                    try await phone.perform(.open(app:target),decidedFrom:seen)
+                let shouldOpen = !target.isEmpty && (first || target != seen.appBundleID || (target==me && !reader.foreground61))
+                if shouldOpen {
+                    reader.heard57("Ouverture demandée · "+target)
+                    try await phone.launchKnown61(target)
                 }
                 var actual=seen
-                if !target.isEmpty && target != seen.appBundleID {
-                    for _ in 0..<5 {
-                        try await Task.sleep(nanoseconds:450_000_000)
-                        guard token57==epoch,self.loop === loop else{return true}
+                var returned=false
+                if shouldOpen {
+                    for _ in 0..<6 {
+                        try await Task.sleep(nanoseconds:400_000_000)
+                        guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
+                        if target==me && reader.foreground61 && departed {returned=true;break}
+                        if target != me && !reader.foreground61 {departed=true}
                         actual=try await phone.observe(includeImage:false)
-                        if actual.appBundleID==target {break}
+                        guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
+                        if target != me && !reader.foreground61 {departed=true}
+                        if actual.appBundleID==target && (target != me || reader.foreground61) && (!first || origin != target || departed) {break}
                     }
                 }
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
-                guard !actual.appBundleID.isEmpty,target.isEmpty || target==actual.appBundleID else {
-                    reader.receipt57("Premier plan non confirmé. Arrêt du parcours.")
+                let observed=actual.appBundleID
+                if target==me && reader.foreground61 && departed {returned=true}
+                let exact = !observed.isEmpty && (target.isEmpty || target==observed) && (target != me || reader.foreground61)
+                guard returned || (exact && (!first || origin != target || departed)) else {
+                    reader.receipt57("Non confirmé · cible "+target+" · iCTRL "+(observed.isEmpty ? "identifiant vide":observed)+" · fenêtre Master active "+String(reader.foreground61))
                     return true
                 }
-                let message="Écran observé · "+actual.appBundleID+" · "+String(actual.elements.count)+" éléments"
+                let message=returned ? "Retour natif vérifié · fenêtre Master réactivée · "+me : "Écran observé · "+observed+" · "+String(actual.elements.count)+" éléments"
                 if lookup && target=="notion.id" {
                     try await Task.sleep(nanoseconds:600_000_000)
                     guard token57==epoch,self.loop === loop else{return true}
@@ -402,7 +419,10 @@ final class SessionController: ObservableObject {
                 if reader.retain112 {await reader.save112()}
             }
         }catch{
-            if token57==epoch {reader.receipt57("Lecture ou ouverture iCTRL interrompue. Vérifie le premier plan et la connexion.")}
+            if token57==epoch {
+                let err=error as NSError
+                reader.receipt57("iCTRL interrompu · "+err.domain+" · "+String(err.code)+" · voir la dernière étape dans Transcription.")
+            }
         }
         return true
     }
