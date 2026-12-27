@@ -1,3 +1,4 @@
+// Modified for the local reader and opt-in cross-app voice session, build 57.
 import UIKit
 import ActionModels
 import AgentLoop
@@ -187,8 +188,106 @@ final class SessionController: ObservableObject {
 
     /// `listening: false` starts a test session: the microphone runs only to keep the app alive
     /// in the background, and nothing it picks up is recognised or sent anywhere.
+    @Published private(set) var linked57=false
+    private weak var bridge57: PIReader?
+    private var token57=UUID()
+    private var moving57=false
+    private var expiry57:Task<Void,Never>?
+
+    func link57(_ reader:PIReader) async {
+        guard canConfigure,reader.ready,!reader.thinking,reader.dialog,!reader.chain54 else{return}
+        guard localOnly,!piPractice,!actOnly else{
+            problem="Quitte Essai vocal et ACT seul, puis sélectionne le mode local."
+            return
+        }
+        reader.silence()
+        await start(reader:reader, linked:true)
+        guard isRunning,bridge57 === reader,let loop else{return}
+        reader.receipt57("iCTRL connecté · Pilote, aller retour Safari")
+        expiry57=Task { @MainActor [weak self] in
+            do {try await Task.sleep(nanoseconds:7_200_000_000_000)} catch {return}
+            guard let self,self.loop === loop else{return}
+            await self.stop()
+        }
+    }
+
+    // Only a spoken instruction can enter this dispatcher. HTML returns no device instructions.
+    private func route57(_ raw:String,_ reader:PIReader,_ loop:AgentLoop) async ->Bool {
+        guard isRunning,self.loop === loop else{return true}
+        let key=PILesson.key(raw)
+        if ["stop","pilote stop","arrete le pilote","pilote arrete le pilote","pilote fin de session"].contains(key){
+            await stop()
+            return true
+        }
+        guard let phrase=VideoSpeech.command(raw) else{return true}
+        let q=PILesson.key(phrase)
+        guard !moving57,!reader.thinking else{return true}
+        if reader.isExport57(phrase){
+            guard UIApplication.shared.applicationState == .active else{reader.receipt57("Reviens dans la Master pour exporter.");return true}
+            await stop()
+            reader.export56()
+            return true
+        }
+        if q.hasPrefix("master ") || q.hasPrefix("master, ") {
+            guard UIApplication.shared.applicationState == .active,reader.ready else{reader.receipt57("Dis Pilote retour Master puis répète la demande.");return true}
+            guard let range=phrase.range(of:"master",options:.caseInsensitive) else{return true}
+            let message=String(phrase[range.upperBound...]).trimmingCharacters(in:.whitespacesAndNewlines.union(.punctuationCharacters))
+            if !message.isEmpty {reader.converse(message)}
+            return true
+        }
+        let me=Bundle.main.bundleIdentifier ?? ""
+        let apps=["ouvre safari":"com.apple.mobilesafari","ouvre fichiers":"com.apple.DocumentsApp","ouvre calculatrice":"com.apple.calculator","ouvre chatgpt":"com.openai.chat","ouvre chat gpt":"com.openai.chat","retour master":me,"retour a la master":me,"reviens a la master":me]
+        let trip=["aller retour safari","aller retour sur safari","teste safari"].contains(q)
+        let scan=["inspecte l ecran","observe l ecran","lis l ecran","etat ecran"].contains(q)
+        guard trip || scan || apps[q] != nil else{
+            reader.heard57(phrase)
+            return false
+        }
+        guard !me.isEmpty,let phone else{return true}
+        intentTicket=UUID()
+        let epoch=token57
+        moving57=true
+        defer {if token57==epoch {moving57=false}}
+        reader.heard57(phrase)
+        let targets:[String] = trip ? ["com.apple.mobilesafari",me] : [apps[q] ?? ""]
+        do {
+            for target in targets {
+                guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
+                let seen=try await phone.observe(includeImage:false)
+                guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
+                if trip && target != me && seen.appBundleID != me {
+                    reader.receipt57("Lance le test depuis Stardive au premier plan.")
+                    return true
+                }
+                if !target.isEmpty && target != seen.appBundleID {
+                    try await phone.perform(.open(app:target),decidedFrom:seen)
+                }
+                var actual=seen
+                if !target.isEmpty && target != seen.appBundleID {
+                    for _ in 0..<5 {
+                        try await Task.sleep(nanoseconds:450_000_000)
+                        guard token57==epoch,self.loop === loop else{return true}
+                        actual=try await phone.observe(includeImage:false)
+                        if actual.appBundleID==target {break}
+                    }
+                }
+                guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
+                guard !actual.appBundleID.isEmpty,target.isEmpty || target==actual.appBundleID else {
+                    reader.receipt57("Premier plan non confirmé. Arrêt du parcours.")
+                    return true
+                }
+                let message="Écran observé · "+actual.appBundleID+" · "+String(actual.elements.count)+" éléments"
+                reader.receipt57(message)
+                show(.listening,"iCTRL",heard:message)
+            }
+        }catch{
+            if token57==epoch {reader.receipt57("Lecture ou ouverture iCTRL interrompue. Vérifie le premier plan et la connexion.")}
+        }
+        return true
+    }
+
     private var masterReader:PIReader?
-    func start(listening: Bool = true, reader:PIReader? = nil) async {
+    func start(listening: Bool = true, reader:PIReader? = nil, linked:Bool = false) async {
         guard canConfigure else { return }
         isStarting = true
         defer {
@@ -214,10 +313,12 @@ final class SessionController: ObservableObject {
         label = "Starting"
         heard = ""
         let startup = Task {
-            masterReader=reader
+            masterReader=linked ? nil : reader
+            bridge57=linked ? reader : nil
+            linked57=linked
             strictLocal = localOnly || reader != nil
             actSession = reader == nil && strictLocal && actOnly && !piPractice && listening
-            rehearsing = strictLocal && (piPractice || actSession || reader != nil) && listening
+            rehearsing = strictLocal && (piPractice || actSession || (reader != nil && !linked)) && listening
             let model: (any ActionModel)?
             if strictLocal {
                 model = nil
@@ -350,6 +451,12 @@ final class SessionController: ObservableObject {
     }
 
     private func teardown() async {
+        token57=UUID()
+        expiry57?.cancel()
+        expiry57=nil
+        moving57=false
+        bridge57=nil
+        linked57=false
         masterReader=nil
         meter?.invalidate()
         meter = nil
@@ -591,6 +698,7 @@ final class SessionController: ObservableObject {
                 default: result = "Résultat non confirmé"
                 }
                 self?.pilotReport = "Dernier essai · \(metrics.actions) action(s) · \(metrics.modelCalls) appel(s) au modèle d’action\n\(result)"
+                if let self,let reader=self.bridge57 {reader.receipt57(self.pilotReport)}
                 self?.addUsage(metrics)
                 let early = metrics.startedEarlyBy > 0
                     ? String(format: ", started %.2f s before the sentence ended (%d early calls)", metrics.startedEarlyBy, metrics.earlyModelCalls)
@@ -615,6 +723,11 @@ final class SessionController: ObservableObject {
             }
             await loop.handle(partial: text)
         case .utterance(let raw):
+            if linked57 {
+                guard let target=bridge57 else{await stop();return}
+                if await route57(raw,target,loop){return}
+                guard self.loop === loop,isRunning else{return}
+            }
             if let reader=masterReader {
                 if reader.chain54 {if isRunning {reader.hear54(raw)};return}
                 guard isRunning, let phrase=VideoSpeech.command(raw) else {return}

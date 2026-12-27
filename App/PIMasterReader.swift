@@ -1,3 +1,4 @@
+// Modified for the local reader and opt-in cross-app voice session, build 57.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -138,6 +139,23 @@ struct PITranscript56: FileDocument {
         transcript56=PITranscript56(lines53)
         exporting56=true
     }
+    @Published var live57=false
+    func isExport57(_ text:String)->Bool {exportOrder56(text)}
+    func heard57(_ text:String){log53("Commande iPad",text)}
+    private var receipts57=[String]()
+    func receipt57(_ text:String){
+        note=text
+        log53("iCTRL",text)
+        receipts57.append(text)
+        if receipts57.count>80 {receipts57.removeFirst()}
+        flush57()
+        if retain112 && UIApplication.shared.applicationState == .active {Task {await save112()}}
+    }
+    func flush57(){
+        guard ready,!receipts57.isEmpty,UIApplication.shared.applicationState == .active else{return}
+        let rows=receipts57
+        web.callAsyncJavaScript("return window.PIPilot42?.receive57?.(rows)",arguments:["rows":rows],in:nil,in:.page,completionHandler:nil)
+    }
     @Published var lines53=[String]()
     @Published var paused53=false
     @Published var playback53=""
@@ -157,6 +175,7 @@ struct PITranscript56: FileDocument {
         replay()
     }
     func reset53(){
+        receipts57=[]
         lines53=[]
         playback53=""
         paused53=false
@@ -485,7 +504,7 @@ struct PITranscript56: FileDocument {
                         self.log53("Secours local",fallback)
                         self.playback53=fallback
                         self.last46=fallback
-                        if self.aloud || self.chain54 {self.replay()}
+                        if (self.aloud && !self.live57) || self.chain54 {self.replay()}
                         return
                     }
                 } else if let prompt=obj["prompt"],!prompt.isEmpty,self.engine47=="Apple",SystemLanguageModel.default.isAvailable,prompt.utf8.count<=9800 {
@@ -510,7 +529,7 @@ struct PITranscript56: FileDocument {
                 }
                 self.last46=reply
                 self.note=String(reply.prefix(240))
-                if self.aloud || self.chain54 {self.replay()}
+                if (self.aloud && !self.live57) || self.chain54 {self.replay()}
             } catch {
                 if self.serial==key {self.note="Dialogue indisponible. Ouvre la Master 47."}
             }
@@ -617,7 +636,7 @@ struct PIMasterReader:View {
     var body: some View {
         VStack(spacing:6){
             HStack {
-                Button("Fermer"){Task{await reader.save112();dismiss()}}.disabled(session.isStarting || reader.busy || reader.thinking || reader.chain54)
+                Button("Fermer"){Task{await reader.save112();dismiss()}}.disabled(session.linked57 || session.isStarting || reader.busy || reader.thinking || reader.chain54)
                 Spacer()
                 Button("HTML"){choosing=true}.disabled(reader.chain54 || reader.busy || !session.canConfigure)
                 Spacer()
@@ -691,6 +710,16 @@ struct PIMasterReader:View {
                     }
                 }
             }
+            if reader.ready && reader.dialog && !reader.chain54 {
+                if session.linked57 {
+                    Text("iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
+                    Text(session.label).font(.caption).lineLimit(2)
+                } else {
+                    Button("Pilote iPad · iCTRL"){Task{await session.link57(reader)}}
+                        .disabled(!session.canConfigure || reader.thinking || reader.busy)
+                        .font(.subheadline)
+                }
+            }
             if reader.chain54 {Text(reader.stage54 + " · tactile actif").font(.caption).foregroundStyle(.secondary)}
             if !reader.chain54 {
                 HStack {
@@ -751,7 +780,14 @@ struct PIMasterReader:View {
             case .failure(let error):reader.note=error.localizedDescription
             }
         }
-        .onChange(of:phase){_,v in if v != .active {reader.interrupted53();reader.end54(session)};if v == .background { reader.stop55();reader.cancel46();Task{await session.stop()} } }
+        .onChange(of:session.linked57){_,v in reader.live57=v}
+        .onChange(of:phase){_,v in
+            if session.linked57 {
+                if v == .active {reader.flush57();Task{await reader.save112()}}
+                if v == .background {reader.stop55()}
+                return
+            }
+            if v != .active {reader.interrupted53();reader.end54(session)};if v == .background { reader.stop55();reader.cancel46();Task{await session.stop()} } }
         .alert("Garder cette session sur cet appareil ?",isPresented:$reader.confirm112){
             Button("Conserver"){Task{await reader.save112(true)}}
             Button("Annuler",role:.cancel){}
