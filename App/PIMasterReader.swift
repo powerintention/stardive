@@ -34,13 +34,38 @@ import AVFoundation
     private let synth=AVSpeechSynthesizer()
     private var task46:Task<Void,Never>?
     private var last46=""
+    @Published var lines53=[String]()
+    @Published var paused53=false
+    @Published var playback53=""
+    private func log53(_ who:String,_ text:String){
+        lines53.insert(who+"  ·  "+Date().formatted(date:.omitted,time:.standard)+"\n"+text,at:0)
+        if lines53.count>120 {lines53.removeLast()}
+    }
+    func interrupted53(){
+        if chain54 || thinking || synth.isSpeaking {
+            paused53=true
+            log53("Pause","Application inactive. Micro arrêté. Un calcul en cours peut avoir été interrompu.")
+        }
+    }
+    func repeat53(){
+        guard !chain54,!thinking,!playback53.isEmpty else{return}
+        last46=playback53
+        replay()
+    }
+    func reset53(){
+        lines53=[]
+        playback53=""
+        paused53=false
+        report52=""
+        output52=nil
+    }
     @Published private(set) var chain54=false
     @Published private(set) var stage54=""
-    @Published var open54=false
+    @Published var open54=true
     @Published var output52: URL?
     @Published var report52=""
-    @Published var long51=false
-    @Published var recursive51=false
+    @Published var long51=true
+    @Published var recursive51=true
     private var more51=false
     private var loop54:Task<Void,Never>?
     private var listen54=false
@@ -74,6 +99,7 @@ import AVFoundation
     }
     func begin54(_ session:SessionController){
         guard !chain54,session.canConfigure,ready,dialog,!thinking else{return}
+        paused53=false
         chain54=true
         cancel46()
         stage54="Préparation locale"
@@ -212,7 +238,7 @@ import AVFoundation
     func replay(){
         guard !last46.isEmpty,UIApplication.shared.applicationState == .active else{return}
         silence()
-        let speech=AVSpeechUtterance(string:String(last46.prefix(1600)))
+        let speech=AVSpeechUtterance(string:last46)
         speech.voice=AVSpeechSynthesisVoice(identifier:speakerID) ?? AVSpeechSynthesisVoice(language:"fr-FR")
         speech.rate=Float(speechRate)
         if chain54 {pending54=speech}
@@ -265,6 +291,8 @@ import AVFoundation
         guard ready,dialog,!thinking,!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
         guard text.count<=1600 else {note="Limite de 1 600 caractères par message.";return}
         cancel46()
+        let heading53=text.hasPrefix("suite interne pilote ") ? String(text.dropFirst(21)) : ""
+        if heading53.isEmpty {log53("Demande reçue",text)}
         let order=PILesson.key(text)
         if ["enregistre l ecran","demarre la capture video","filme la demo"].contains(order) {
             if armed55 {start55()} else {note="Arme la vidéo dans Voix, puis redemande la capture."}
@@ -332,6 +360,8 @@ import AVFoundation
                         guard self.serial==key else{return}
                         self.note="GGUF · "+error.localizedDescription+" · Réponse locale conservée."
                         self.failed54=true
+                        self.log53("Secours local",fallback)
+                        self.playback53=fallback
                         self.last46=fallback
                         if self.aloud || self.chain54 {self.replay()}
                         return
@@ -346,6 +376,8 @@ import AVFoundation
                     }
                 }
                 guard self.serial==key,!Task.isCancelled else{return}
+                self.log53(heading53.isEmpty ? "Réponse" : "Étape · "+heading53,reply)
+                self.playback53=reply
                 if self.chain54 && self.recursive51 && obj["next108"]=="1" && reply != fallback && !reply.isEmpty {
                     self.last46=reply
                     self.more51=true
@@ -400,6 +432,7 @@ import AVFoundation
         } catch {note=error.localizedDescription}
     }
     func clear() {
+        reset53()
         cancel46();last46=""
         serial=UUID()
         ready=false
@@ -418,6 +451,7 @@ import AVFoundation
         guard allowed != nil else {return}
         ready=true
         run("contexte")
+        if !dialog { switch46() }
     }
     func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error){ready=false;note=error.localizedDescription}
     func webViewWebContentProcessDidTerminate(_ webView:WKWebView){ready=false;note="Page interrompue. Rouvrez votre fichier."}
@@ -451,6 +485,7 @@ struct PIMasterReader:View {
     @State private var cargo=false
     @State private var choose58=false
     @State private var preview52=false
+    @State private var history53=false
     @State private var words=""
     var body: some View {
         VStack(spacing:6){
@@ -530,7 +565,21 @@ struct PIMasterReader:View {
                 }
             }
             if reader.chain54 {Text(reader.stage54).font(.caption).foregroundStyle(.secondary)}
-            Text(session.problem.isEmpty ? reader.note : session.problem).font(.caption).lineLimit(4)
+            if !reader.lines53.isEmpty {
+                HStack {
+                    Button("Transcription"){history53=true}
+                    Spacer()
+                    if !reader.chain54 {
+                        Button("Réécouter"){reader.repeat53()}.disabled(reader.thinking || reader.playback53.isEmpty || !session.canConfigure)
+                    }
+                }.font(.subheadline)
+                if reader.paused53 && !reader.chain54 {
+                    Text("En pause · Enchaîner relance le micro. Réécouter reprend la dernière réponse complète depuis le début.").font(.caption)
+                }
+            }
+            ScrollView {
+                Text(session.problem.isEmpty ? reader.note : session.problem).font(.caption).frame(maxWidth:.infinity,alignment:.leading).textSelection(.enabled)
+            }.frame(maxHeight:78)
             HStack {
                 TextField(reader.dialog ? "Parle au Pilote":"Étape suivante",text:$words).textFieldStyle(.roundedBorder)
                     .onSubmit {reader.run(words);words=""}
@@ -558,7 +607,26 @@ struct PIMasterReader:View {
             case .failure(let error):reader.note=error.localizedDescription
             }
         }
-        .onChange(of:phase){_,v in if v != .active {reader.end54(session)};if v == .background { reader.stop55();reader.cancel46();Task{await session.stop()} } }
+        .onChange(of:phase){_,v in if v != .active {reader.interrupted53();reader.end54(session)};if v == .background { reader.stop55();reader.cancel46();Task{await session.stop()} } }
+        .sheet(isPresented:$history53){
+            NavigationStack {
+                ScrollView {
+                    LazyVStack(alignment:.leading,spacing:18){
+                        Text("Session locale · plus récent en haut · 120 entrées maximum. Le texte reçu peut différer des mots prononcés.").font(.caption)
+                        ForEach(Array(reader.lines53.enumerated()),id:\.offset){entry in
+                            Text(entry.element).fixedSize(horizontal:false,vertical:true)
+                            Divider()
+                        }
+                    }.padding().textSelection(.enabled)
+                }.navigationTitle("Transcription")
+                .toolbar{
+                    ToolbarItem(placement:.cancellationAction){Button("Retour"){history53=false}}
+                    ToolbarItem(placement:.primaryAction){
+                        ShareLink(item:reader.lines53.reversed().joined(separator:"\n\n")){Text("Partager")}.disabled(reader.chain54)
+                    }
+                }
+            }
+        }
         .sheet(isPresented:$preview52) {
             NavigationStack {
                 if let file=reader.output52 {
@@ -568,7 +636,7 @@ struct PIMasterReader:View {
             }
         }
         .sheet(isPresented:$cargo){PICargo(reader:reader)}
-        .onDisappear{if !cargo && !preview52 {reader.stop55();reader.end54(session);reader.clear();Task{await session.stop()}}}
+        .onDisappear{if !cargo && !preview52 && !history53 {reader.stop55();reader.end54(session);reader.clear();Task{await session.stop()}}}
     }
 }
 
