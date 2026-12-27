@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 66.
+// Modified for the local reader and opt-in cross-app voice session, build 67.
 import UIKit
 import FoundationModels
 import ActionModels
@@ -231,6 +231,15 @@ final class SessionController: ObservableObject {
     private var lastRoute63=[String]()
     @Published private(set) var scan66=""
     @Published private(set) var extracts66=[String:String]()
+    let flow67=NativeFlow67()
+    func launch67(_ mode:String,goal:String="",source:String="",code:String="",action:String="mark"){
+        guard linked57,strictLocal,isRunning,!moving57,phase == .listening,let phone,let reader=bridge57,!reader.thinking,!flow67.active else{flow67.unavailable();return}
+        if mode=="watch" || mode=="resume" {
+            flow67.watch(phone,reader,source:source,goal:goal,resume:mode=="resume")
+        } else if mode=="assist" || mode=="once" {
+            flow67.video(phone,reader,code:code,action:action,assisted:mode=="assist")
+        }
+    }
     func clear66(){extracts66.removeAll();scan66=""}
 
     private func collect66(_ phone:RunnerClient,_ id:String,_ reader:PIReader,_ epoch:UUID) async throws -> Bool {
@@ -241,11 +250,11 @@ final class SessionController: ObservableObject {
         var previous=""
         for step in 0..<7 {
             try await Task.sleep(nanoseconds:500_000_000)
-            let a=try await phone.observe(includeImage:false)
+            let a=try await phone.flowObservation67()
             try await Task.sleep(nanoseconds:300_000_000)
-            let b=try await phone.observe(includeImage:false)
+            let b=try await phone.flowObservation67()
             guard token57==epoch,!Task.isCancelled else{return false}
-            guard a.appBundleID==id,b.appBundleID==id else{
+            guard PIFlow67.safe(a,app:id),PIFlow67.safe(b,app:id),a.width==b.width,a.height==b.height else{
                 reader.receipt57("Focus perdu · "+label+" · arrêt sans saisie");return false
             }
             scan66=label+" · "+PIMap66.map(b.elements.map{$0.kind})
@@ -254,7 +263,7 @@ final class SessionController: ObservableObject {
             let content=b.elements.filter{["TextView","StaticText","Text"].contains($0.kind) && !$0.label.isEmpty}
             let body=content.map{$0.label}.joined(separator:"\n")
             let stable=body==a.elements.filter{["TextView","StaticText","Text"].contains($0.kind) && !$0.label.isEmpty}.map{$0.label}.joined(separator:"\n")
-            let heading=b.elements.contains{PIMap66.title($0.label,chat:chat) && ["NavigationBar","Header"].contains($0.kind)}
+            let heading=[a,b].allSatisfy{ frame in frame.elements.contains{PIMap66.title($0.label,chat:chat) && ["NavigationBar","Header"].contains($0.kind)} }
             let noteBody = !chat && b.elements.contains{$0.kind=="TextView" && PILesson.key(String($0.label.prefix(64))).hasPrefix("note actuelle 12 ")}
             if !tapped && !heading && !noteBody {
                 if matches.count>1 {reader.receipt57(label+" · titre ambigu. Aucun toucher.");return false}
@@ -271,7 +280,7 @@ final class SessionController: ObservableObject {
             } else {
                 guard stable else{continue}
                 if pages.isEmpty && tapped && previous==body {continue}
-                guard noteBody || heading || (matches.count==1 && tapped) else{break}
+                guard noteBody || heading else{break}
                 guard !body.isEmpty,body != previous else{break}
                 pages.append(String(body.prefix(24000)))
                 extracts66[label]=pages.joined(separator:"\n⟦écran⟧\n")
@@ -322,6 +331,16 @@ final class SessionController: ObservableObject {
         guard let phrase=button ?? VideoSpeech.command(raw) else{return true}
         let original63=PILesson.key(phrase)
         let clean63=PIKey63.clean(original63)
+        if ["stop flow","stop flo","pause flow","pause flo","arrete flow","annule flow"].contains(clean63) {flow67.stop();reader.heard57(flow67.status);return true}
+        if ["valide flow","valide flo","valide flot"].contains(clean63) {flow67.approve();return true}
+        if ["bilan flow","bilan flo"].contains(clean63) {reader.heard57(flow67.status+" · "+flow67.stats);return true}
+        if ["reprends la veille","reprends veille"].contains(clean63) {launch67("resume");return true}
+        if clean63.hasPrefix("memoire flow ") {
+            flow67.consult(String(clean63.dropFirst(13)),model:false)
+            reader.heard57(flow67.queryResult)
+            return true
+        }
+        if flow67.active {reader.heard57("FloW actif · dis Pilote pause Flow pour changer de mission.");return true}
         if steerable65 {
             reader.heard57(phrase)
             let note=queue65.control(clean63,apps:apps59) ?? "Parcours actif · dis pause, reprends ou annule le parcours."
@@ -548,6 +567,7 @@ final class SessionController: ObservableObject {
                     }
                     phase62="contrôle "+target
                 }
+                var stable67=0
                 var actual=seen
                 var returned=false
                 if shouldOpen {
@@ -563,14 +583,15 @@ final class SessionController: ObservableObject {
                         actual=try await phone.observe(includeImage:false)
                         guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
                         if target != me && !reader.foreground61 {departed=true}
-                        if actual.appBundleID==target && (target != me || reader.foreground61) && (!first || origin != target || departed) {break}
+                        stable67 = actual.appBundleID==target ? stable67+1 : 0
+                        if actual.appBundleID==target && (target != me || reader.foreground61) && (!first || origin != target || departed || (target != me && stable67>=2)) {break}
                     }
                 }
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
                 let observed=actual.appBundleID
                 if target==me && reader.foreground61 && departed {returned=true}
                 let exact = !observed.isEmpty && (target.isEmpty || target==observed) && (target != me || reader.foreground61)
-                guard returned || (exact && (!first || origin != target || departed)) else {
+                guard returned || (exact && (!first || origin != target || departed || (target != me && stable67>=2))) else {
                     if let failure=pending64 {
                         reader.receipt57("Non confirmé · cible "+target+" · écran "+observed+" · "+failure.summary64)
                         return true
@@ -629,10 +650,11 @@ final class SessionController: ObservableObject {
             if trip {
                 let targets=verified65
                 if !relay66.isEmpty {
-                    await reader.transfer66(extracts66)
+                    let subset=extracts66.filter{relay66.contains($0.key=="Notes" ? PIMap66.notes:PIMap66.chat)}
+                    let delivered=await reader.transfer66(subset)
                     guard token57==epoch,!Task.isCancelled else{return true}
-                    passed=complete66
-                    reader.receipt57(complete66 ? "Lecture terminée · extraits à vérifier dans Relève 123." : "Lecture partielle · consulte Transcription. Aucun texte écrit dans Notes.")
+                    passed=complete66 && delivered
+                    reader.receipt57(passed ? "Lecture terminée · extraits à vérifier dans Relève 123." : "Lecture partielle · consulte Transcription. Aucun texte écrit dans Notes.")
                     return true
                 }
                 passed=true
@@ -801,6 +823,7 @@ final class SessionController: ObservableObject {
     }
 
     func stop() async {
+        flow67.stop()
         actMission.cancel()
         if let startup {
             startup.cancel()
@@ -820,6 +843,7 @@ final class SessionController: ObservableObject {
     private func teardown() async {
         lastRoute63=[]
         token57=UUID()
+        if flow67.active {flow67.stop()}
         clear66()
         routeTask65?.cancel()
         routeTask65=nil

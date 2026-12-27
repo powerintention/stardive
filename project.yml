@@ -1,4 +1,4 @@
-# Modified for cross-app local voice sessions, build 66.
+# Modified for cross-app local voice sessions, build 67.
 name: Stardive
 options:
   deploymentTarget:
@@ -25,8 +25,8 @@ settings:
     SWIFT_COMPILATION_MODE: singlefile
     SWIFT_OPTIMIZATION_LEVEL: "-Onone"
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "1.8.43"
-    CURRENT_PROJECT_VERSION: "66"
+    MARKETING_VERSION: "1.8.44"
+    CURRENT_PROJECT_VERSION: "67"
 targets:
   Stardive:
     type: application
@@ -53,10 +53,11 @@ targets:
           NSAllowsLocalNetworking: true
         UIBackgroundModes: [audio]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(STARDIVE_BUNDLE_PREFIX).stardive
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_OBJC_BRIDGING_HEADER: App/PINative.h
         HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/PINative"
         CLANG_CXX_LANGUAGE_STANDARD: "c++17"
@@ -86,7 +87,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(STARDIVE_BUNDLE_PREFIX).stardive.widgets
-        TARGETED_DEVICE_FAMILY: "1"
+        TARGETED_DEVICE_FAMILY: "1,2"
         SKIP_INSTALL: true
 schemes:
   Stardive:

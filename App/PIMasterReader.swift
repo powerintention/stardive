@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 66.
+// Modified for the local reader and opt-in cross-app voice session, build 67.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -174,10 +174,16 @@ struct PITranscript56: FileDocument {
     func isExport57(_ text:String)->Bool {exportOrder56(text)}
     func heard57(_ text:String){log53("Commande iPad",text)}
     private var receipts57=[String]()
-    func transfer66(_ values:[String:String]) async {
-        guard ready,foreground61,!values.isEmpty else{return}
+    func transfer66(_ values:[String:String]) async -> Bool {
+        guard ready,foreground61,!values.isEmpty else{return false}
         let result=try? await call46("return window.piRelay123?.(notes,chat) || ''",["notes":values["Notes"] ?? "","chat":values["ChatGPT"] ?? ""])
-        if result != "OK" {heard57("Ouvre la Master 123 pour importer les extraits.")}
+        if result != "OK" {heard57("Ouvre une Master compatible pour importer les extraits.")}
+        return result=="OK"
+    }
+    func share67(_ value:String) async -> Bool {
+        guard ready,foreground61 else{return false}
+        let result=try? await call46("return window.piFlow131?.(text) || ''",["text":String(value.prefix(800))])
+        return result=="OK"
     }
     func receipt57(_ text:String){
         note=text
@@ -808,6 +814,8 @@ struct PIMasterReader:View {
                 Button("Fermer"){Task{await reader.save112();dismiss()}}.disabled(session.linked57 || session.isStarting || reader.busy || reader.thinking || reader.chain54)
                 Spacer()
                 Button("HTML"){choosing=true}.disabled(reader.chain54 || reader.busy || !session.canConfigure)
+                Spacer()
+                FlowAccess67(flow:session.flow67,reader:reader)
                 Spacer()
                 Button("3 🍇"){cargo=true}.disabled(reader.chain54 || !reader.ready || !session.canConfigure).accessibilityLabel("3 Resources")
                 Spacer()

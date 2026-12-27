@@ -24,7 +24,20 @@ extension RunnerClient: PhoneControl {
         try await readFrame(includeImage: true, detailed: true)
     }
 
-    private func readFrame(includeImage: Bool, detailed: Bool) async throws -> Observation {
+    public func flowObservation67() async throws -> Observation {
+        try await readFrame(includeImage:false,detailed:false,context67:true)
+    }
+
+    public func flowTap67(_ index:Int, from frame:Observation) async throws {
+        guard PIFlow67.safe(frame,app:PIFlow67.safari),let e=frame.element(index),index>0,
+              e.kind=="Button",e.label.hasPrefix("PI67 "),e.label.contains(" ready ") else{
+            throw RunnerError.invalidResponse("Unverified control")
+        }
+        try Task.checkCancellation()
+        _ = try await call("tap", ["x":.number(e.centerX),"y":.number(e.centerY),"settle":false,"bundle_id":.string(PIFlow67.safari)])
+    }
+
+    private func readFrame(includeImage: Bool, detailed: Bool, context67:Bool=false) async throws -> Observation {
         let sentAt = Date()
         async let page = call("page_source", ["visible_only": true])
         let image = includeImage ? try await screenshot() : nil
@@ -54,9 +67,22 @@ extension RunnerClient: PhoneControl {
             }
             throw RunnerError.invalidResponse("Screen and runner dimensions disagree. Return to the previous orientation or restart iCTRL.")
         }
+        var controls=ElementList.elements(from:nodes,screen:screen)
+        if context67 {
+            guard let root=nodes.first(where:{$0.kind=="Application"}),root.frame.x==0,root.frame.y==0,
+                  root.frame.width>0,root.frame.height>0 else{
+                throw RunnerError.invalidResponse("Fenêtre décalée ou absente. Repasse en plein écran.")
+            }
+            // Context only. Never renumber or promote a heading to an action.
+            for (i,n) in nodes.enumerated() where ["NavigationBar","Header","Alert","Sheet","Dialog","SecureTextField","Keyboard"].contains(n.kind) {
+                guard let f=n.frame.intersection(screen) else{continue}
+                let text=["NavigationBar","Header"].contains(n.kind) ? n.label:""
+                controls.append(ScreenElement(index: -i-1,kind:n.kind,label:text,x:f.x,y:f.y,width:f.width,height:f.height))
+            }
+        }
         return Observation(
             jpeg: image?.jpeg, width: screen.width, height: screen.height,
-            elements: ElementList.elements(from: nodes, screen: screen),
+            elements:controls,
             appBundleID: tree["bundle_id"]?.stringValue ?? "",
             keyboardVisible: tree["keyboard"]?["visible"]?.boolValue ?? nodes.contains { $0.kind == "Keyboard" },
             capturedAt: sentAt)
