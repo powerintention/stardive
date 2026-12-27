@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 57.
+// Modified for the local reader and opt-in cross-app voice session, build 58.
 import UIKit
 import ActionModels
 import AgentLoop
@@ -203,10 +203,12 @@ final class SessionController: ObservableObject {
         reader.silence()
         await start(reader:reader, linked:true)
         guard isRunning,bridge57 === reader,let loop else{return}
-        reader.receipt57("iCTRL connecté · Pilote, aller retour Safari")
+        let hours=min(6,max(2,reader.hours58))
+        reader.receipt57("iCTRL connecté · "+String(hours)+" h max · Pilote, aller retour Safari")
         expiry57=Task { @MainActor [weak self] in
-            do {try await Task.sleep(nanoseconds:7_200_000_000_000)} catch {return}
+            do {try await Task.sleep(nanoseconds:UInt64(hours)*3_600_000_000_000)} catch {return}
             guard let self,self.loop === loop else{return}
+            self.bridge57?.receipt57("Durée atteinte. Session arrêtée.")
             await self.stop()
         }
     }
@@ -222,6 +224,16 @@ final class SessionController: ObservableObject {
         guard let phrase=VideoSpeech.command(raw) else{return true}
         let q=PILesson.key(phrase)
         guard !moving57,!reader.thinking else{return true}
+        if q=="contexte" || q=="montre le contexte" || q.hasPrefix("cherche dans les notes ") {
+            reader.heard57(phrase)
+            await reader.context58(q.hasPrefix("cherche") ? String(q.dropFirst("cherche dans les notes ".count)) : "")
+            return true
+        }
+        if q=="sauvegarde la session" || q=="conserve la session" {
+            guard UIApplication.shared.applicationState == .active else{return true}
+            if reader.retain112 {await reader.save112()} else {reader.confirm112=true}
+            return true
+        }
         if reader.isExport57(phrase){
             guard UIApplication.shared.applicationState == .active else{reader.receipt57("Reviens dans la Master pour exporter.");return true}
             await stop()
@@ -237,7 +249,8 @@ final class SessionController: ObservableObject {
         }
         let me=Bundle.main.bundleIdentifier ?? ""
         let apps=["ouvre safari":"com.apple.mobilesafari","ouvre fichiers":"com.apple.DocumentsApp","ouvre calculatrice":"com.apple.calculator","ouvre chatgpt":"com.openai.chat","ouvre chat gpt":"com.openai.chat","retour master":me,"retour a la master":me,"reviens a la master":me]
-        let trip=["aller retour safari","aller retour sur safari","teste safari"].contains(q)
+        let circuit=["circuit ipad","circuit i pad","parcours ipad","parcours i pad"].contains(q)
+        let trip=circuit || ["aller retour safari","aller retour sur safari","teste safari"].contains(q)
         let scan=["inspecte l ecran","observe l ecran","lis l ecran","etat ecran"].contains(q)
         guard trip || scan || apps[q] != nil else{
             reader.heard57(phrase)
@@ -249,14 +262,17 @@ final class SessionController: ObservableObject {
         moving57=true
         defer {if token57==epoch {moving57=false}}
         reader.heard57(phrase)
-        let targets:[String] = trip ? ["com.apple.mobilesafari",me] : [apps[q] ?? ""]
+        if trip {await reader.context58(show:false)}
+        let targets:[String] = circuit ? ["com.apple.mobilesafari","com.apple.DocumentsApp",me] : trip ? ["com.apple.mobilesafari",me] : [apps[q] ?? ""]
         do {
+            let start=Date()
+            var expected=me
             for target in targets {
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
                 let seen=try await phone.observe(includeImage:false)
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
-                if trip && target != me && seen.appBundleID != me {
-                    reader.receipt57("Lance le test depuis Stardive au premier plan.")
+                if trip && seen.appBundleID != expected {
+                    reader.receipt57("Premier plan modifié ou inattendu. Parcours interrompu.")
                     return true
                 }
                 if !target.isEmpty && target != seen.appBundleID {
@@ -277,8 +293,14 @@ final class SessionController: ObservableObject {
                     return true
                 }
                 let message="Écran observé · "+actual.appBundleID+" · "+String(actual.elements.count)+" éléments"
+                expected=actual.appBundleID
                 reader.receipt57(message)
                 show(.listening,"iCTRL",heard:message)
+            }
+            if trip {
+                let ms=Int(Date().timeIntervalSince(start)*1000)
+                reader.heard57("Parcours vérifié · "+String(targets.count)+" cibles · "+String(ms)+" ms")
+                if reader.retain112 {await reader.save112()}
             }
         }catch{
             if token57==epoch {reader.receipt57("Lecture ou ouverture iCTRL interrompue. Vérifie le premier plan et la connexion.")}

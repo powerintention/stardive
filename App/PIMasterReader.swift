@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 57.
+// Modified for the local reader and opt-in cross-app voice session, build 58.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -32,10 +32,24 @@ struct PITranscript56: FileDocument {
     fileprivate var directory:URL?
     fileprivate var originals=[String:URL]()
     fileprivate var volume=0
+    @Published var hours58=2
+    func context58(_ term:String="",show:Bool=true) async {
+        guard ready,UIApplication.shared.applicationState == .active else{return}
+        let gen=generation112
+        do {
+            let value=try await call46("return window.piContext58?.(term,visible==='1') || ''",["term":term,"visible":show ? "1":"0"])
+            guard gen==generation112 else{return}
+            if value.isEmpty {note="Contexte indisponible. Charge la Master 118.";return}
+            log53(show ? "Contexte local · "+term:"Contexte avant parcours",String(value.prefix(4200)))
+            note="Contexte ajouté à la transcription privée."
+            if retain112 {await save112()}
+        }catch {note="Lecture du contexte interrompue."}
+    }
     struct Saved112: Codable {
         let data:String
         let log:[String]
         let reply:String
+        var observations:[String]? = nil
     }
     @Published var retain112=false
     @Published var state112=""
@@ -74,7 +88,7 @@ struct PITranscript56: FileDocument {
             let text=try await call46("return window.PIPilot42?.save112?.() ?? ''",[:])
             guard generation112==gen,writing112==n,ready else{return}
             guard !text.isEmpty,let page=allowed else{state112="HTML sans sauvegarde compatible.";return}
-            let b=try JSONEncoder().encode(Saved112(data:text,log:lines53,reply:playback53))
+            let b=try JSONEncoder().encode(Saved112(data:text,log:lines53,reply:playback53,observations:receipts57))
             guard b.count<=8000000 else{state112="Copie trop grande. Sauvegarde précédente conservée.";return}
             try protect112()
             if manual {
@@ -97,6 +111,8 @@ struct PITranscript56: FileDocument {
             state112=msg
             guard msg.hasPrefix("OK ·") else{return}
             lines53=s.log
+            receipts57=Array((s.observations ?? []).suffix(80))
+            flush57()
             playback53=s.reply
             last46=s.reply
             retain112=true
@@ -596,6 +612,73 @@ struct PITranscript56: FileDocument {
     func webView(_ webView:WKWebView,didFinish navigation:WKNavigation!) {
         guard allowed != nil else {return}
         ready=true
+        web.evaluateJavaScript(#"""
+(()=>{
+ if(window.piContext58||!window.PIPilot42||!document.getElementById('hwState118'))return
+ const api=window.PIPilot42
+ const d=document.createElement('dialog')
+ d.style.cssText='width:92vw;max-width:680px;max-height:82vh;overflow:auto;background:#10293a;color:#efffff;border:1px solid #70ebcc;border-radius:20px;padding:18px;font:16px/1.5 system-ui;box-sizing:border-box'
+ d.innerHTML='<button style="float:right">Fermer</button><b style="color:#85efd2">PI · Contexte 119</b><p>Notes locales · TXT, Markdown ou GZ. Les extraits restent dans cette page jusqu’à son rechargement ou leur retrait.</p><input type="file" multiple style="max-width:100%"><p role="status"></p><input type="search" placeholder="Rechercher dans les notes" style="width:100%;padding:10px;font-size:16px;color:#10293a;background:white"><button>Rechercher</button> <button>Mission actuelle</button> <button>Retirer les notes</button><article style="white-space:pre-wrap;overflow-wrap:anywhere"></article><details><summary>Mapping de la mission</summary><div style="white-space:pre-wrap"></div></details>'
+ document.body.append(d)
+ const [close,go,refresh,clear]=d.querySelectorAll('button')
+ for(const b of [close,go,refresh,clear])b.style.cssText='padding:10px;min-height:44px;background:#80e7cf;color:#082033;border:0;border-radius:10px;margin:4px 0'
+ const [file,q]=d.querySelectorAll('input'),out=d.querySelector('article'),info=d.querySelector('[role=status]')
+ let chunks=[],size=0,epoch=0
+ const norm=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
+ const current=()=>{try{return JSON.parse(api.save112()).missions.at(-1)}catch{return null}}
+ function render(query,show){
+ const m=current(),term=query||m?.subject||'',words=[...new Set(norm(term).split(' ').filter(x=>x.length>2&&!/^(les|une|pour|sur|dans|des|avec|qui|est|mes|aux|par|que|mon|nos|cette|plus|nous|fait)$/.test(x)))].slice(0,22)
+ const top=[]
+ if(words.length)for(const c of chunks){
+ const hit=words.filter(w=>c.key.includes(' '+w+' ')).length
+ if(hit>=Math.min(2,words.length))top.push({c,score:hit+(c.key.includes(' '+norm(term)+' ')?5:0)})
+ }
+ const matches=top.sort((a,b)=>b.score-a.score).slice(0,4).map(({c})=>c.ref+'\n'+c.text)
+ const observed=document.getElementById('hwState118').textContent
+ const head=[m?'Mission '+m.id+' · '+m.subject:'Sans mission',document.getElementById('hwLink118').textContent,observed].join('\n')
+ out.textContent=head+'\n\n'+(matches.length?'Pistes documentaires · à vérifier\n'+matches.join('\n\n'):chunks.length?'Aucun extrait suffisamment proche.':'Aucune note chargée.')
+ d.querySelector('details div').textContent=m?.map113?.full||'Mapping indisponible'
+ if(show){if(!d.open)d.showModal();d.scrollTop=0}
+ return out.textContent.slice(0,4200)
+ }
+ file.onchange=async()=>{
+ const ticket=++epoch,files=[...file.files];file.value=''
+ try{
+ let next=[],bytes=0
+ for(const f of files){
+ if(f.size>10000000)throw Error()
+ let stream=f.stream()
+ if(/\.gz$/i.test(f.name))stream=stream.pipeThrough(new DecompressionStream('gzip'))
+ else if(!/\.(txt|md)$/i.test(f.name))throw Error()
+ const r=stream.getReader(),dec=new TextDecoder('utf-8',{fatal:true})
+ let s=''
+ for(;;){const {done,value}=await r.read();if(done)break;bytes+=value.length;if(size+bytes>12000000||ticket!==epoch){await r.cancel();throw Error()}s+=dec.decode(value,{stream:true})}
+ s+=dec.decode()
+ let ref=f.name,line=0
+ for(const row of s.split('\n')){
+ if(row.startsWith('@@ SOURCE ')){ref=row.slice(10,130);line=0;continue}
+ line++
+ if(row.trim().length<5)continue
+ for(let j=0;j<row.length;j+=560){
+ const text=row.slice(j,j+560).trim()
+ if(next.length+chunks.length>=100000)throw Error()
+ next.push({text,key:' '+norm(text)+' ',ref:ref+' · L'+line})
+ }
+ }
+ }
+ if(ticket!==epoch)return
+ chunks=chunks.concat(next);size+=bytes;info.textContent=chunks.length+' passages en mémoire · '+size+' octets'
+ render(q.value,false)
+ }catch{if(ticket===epoch)info.textContent='Import interrompu. Essaie le TXT décompressé. Maximum total 12 Mo.'}
+ }
+ close.onclick=()=>d.close()
+ go.onclick=()=>render(q.value,true)
+ refresh.onclick=()=>{q.value='';render('',true)}
+ clear.onclick=()=>{epoch++;chunks=[];size=0;info.textContent='Notes retirées de cette page';refresh.onclick()}
+ q.onkeydown=e=>{if(e.key==='Enter')go.click()}
+ window.piContext58=(term,show)=>{if(show)q.value=term;return render(term,show)}
+})()
+"""#)
         run("contexte")
         if !dialog { switch46() }
     }
@@ -712,7 +795,7 @@ struct PIMasterReader:View {
             }
             if reader.ready && reader.dialog && !reader.chain54 {
                 if session.linked57 {
-                    Text("iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
+                    Text("58 · iPad · micro actif · Pilote + commande · Stop pour quitter").font(.caption).foregroundStyle(.orange)
                     Text(session.label).font(.caption).lineLimit(2)
                 } else {
                     Button("Pilote iPad · iCTRL"){Task{await session.link57(reader)}}
@@ -724,6 +807,12 @@ struct PIMasterReader:View {
             if !reader.chain54 {
                 HStack {
                     Menu("Mémoire"){
+                        Button("Contexte 119 · Notes"){Task{await reader.context58()}}.disabled(!reader.ready || reader.thinking)
+                        Picker("iCTRL · durée maximale",selection:$reader.hours58){
+                            Text("1 Bi-Hour · 2 h").tag(2)
+                            Text("2 Bi-Hours · 4 h").tag(4)
+                            Text("3 Bi-Hours · 6 h").tag(6)
+                        }.disabled(!session.canConfigure)
                         if reader.pageSaved112 {Button("Rouvrir le HTML conservé"){Task{await reader.openLast112()}}}
                         Button("Conserver cette session"){reader.confirm112=true}.disabled(!reader.ready)
                         if reader.saved112 {
