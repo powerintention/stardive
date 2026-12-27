@@ -4,6 +4,7 @@ import CModel
 @main struct MissionProbe {
     typealias U=PIFusion72
     @MainActor static func main() async throws {
+        setbuf(stdout,nil)
         let path=CommandLine.arguments[1],proj=CommandLine.arguments[2]
         let epoch=pi_dialog_epoch()
         let ticket=pi_pin72(path,epoch)
@@ -16,6 +17,7 @@ import CModel
             let fields:[String:Any]=["uid":"synthetic\(index)","rev":1,"revision":0,"payer":from,"payee":to,"query":from+" rembourse "+to,"version":"test","goal":from+" doit rembourser "+to,"must":"Brouillon privé sans envoi","context":"test","node":"r4b4","role":"lecture","at":"now","step":2,"total":3,"user":"fixture","trail":["r4b4"],"sim":true,"refs":[]]
             let raw=String(decoding:try JSONSerialization.data(withJSONObject:fields),as:UTF8.self)
             let s=try U.read(raw)
+            print("PI75 started=\(index)")
             var seen=0
             let ocr=try String(contentsOfFile:name+".txt",encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
             let data=try Data(contentsOf:URL(fileURLWithPath:name+".png"))
@@ -60,6 +62,6 @@ import CModel
             if index==1 || index==2 {precondition(seen==0)}
         }
         print("PI74 outcome=",results,"saved=",total,"loads=",pi_loads72(),"hits=",pi_hits72())
-        precondition(results==[true,false,false,true] && total==2 && pi_loads72()==1)
+        guard results==[true,false,false,true] && total==2 && pi_loads72()==1 && pi_hits72()==3 else{exit(1)}
     }
 }

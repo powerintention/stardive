@@ -44,7 +44,7 @@ final class PIScroll73Tests:XCTestCase {
         XCTAssertTrue(s.matches(" « Nina rembourse Hugo. » "))
         XCTAssertFalse(s.matches("Nina rembourse Hugo ou Leo."))
         XCTAssertFalse(s.matches("Hugo rembourse Nina"))
-        for fault in ["none","ocr","vision","readback","ambiguous"]{
+        for fault in ["none","ocr","vision","readback","ambiguous","role"]{
             var writes=0,stored=0,data=""
             let reversed="Hugo rembourse Nina"
             do{
@@ -61,8 +61,8 @@ final class PIScroll73Tests:XCTestCase {
                     var sensor=U.Sensor("",image:Data([1]))
                     sensor.reading=fault=="ocr" ? reversed:message
                     return sensor
-                },memory:{_ in ""},infer:{_,image,_ in
-                    if image == nil {return "piste apprentissage"}
+                },memory:{_ in ""},infer:{q,image,_ in
+                    if image == nil {XCTAssertTrue(q.hasSuffix(message));return fault=="role" ? "Nina":"Hugo."}
                     return fault=="vision" ? reversed:(fault=="ambiguous" ? message+" ou Leo":message)
                 },saved:{x in stored+=1;XCTAssertTrue(x.text.contains("Débiteur · Nina\nBénéficiaire · Hugo"))})
                 XCTAssertEqual(fault,"none")
