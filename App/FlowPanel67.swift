@@ -60,7 +60,7 @@ private struct FlowPanel67:View {
                 if tab==0 {watch}
                 if tab==1 {video}
                 if tab==2 {memory}
-            }.navigationTitle("FloW  ·  70").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle("FloW  ·  71").navigationBarTitleDisplayMode(.inline)
             .toolbar{ToolbarItem(placement:.confirmationAction){Button("Fermer"){dismiss()}}}
             .onAppear{source=flow.book.source;goal=flow.book.goal}
             .confirmationDialog("Effacer le carnet FloW et la veille ?",isPresented:$erase){
@@ -74,7 +74,7 @@ private struct FlowPanel67:View {
                 TextField("Intention de recherche",text:$goal,axis:.vertical).disabled(flow.active)
                     .onChange(of:goal){_,_ in flow.extra70=""}
                 Group {
-                TextField("Profil de recherche",text:$flow.owner70).disabled(flow.active)
+                TextField("Profil de recherche",text:$flow.owner70).disabled(flow.active).onChange(of:flow.owner70){_,_ in flow.extra70=""}
                 Text("Le profil filtre les suggestions. Il ne verrouille pas le carnet partagé.").font(.caption)
                 TextField("Deuxième piste facultative · 120 unités",text:$flow.extra70,axis:.vertical).disabled(flow.active)
                 Button("Retrouver ma correction"){Task{await flow.suggest70(goal,reader,model:false)}}.disabled(flow.active || flow.analyzing || !reader.ready)

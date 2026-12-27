@@ -53,12 +53,15 @@ struct PIStudioView69:View {
                 }
                 Text(PIStudio69.aims[role]).font(.caption)
                 TextField("Ton intention ou ta question",text:$intent,axis:.vertical)
-                Toggle("Joindre le tour précédent",isOn:$history)
+                Toggle("Joindre la fin du dernier tour · 360 caractères",isOn:$history)
                 Toggle("Garder le modèle chargé",isOn:$flow.keepWarm69).disabled(locked)
                     .onChange(of:flow.keepWarm69){_,on in if !on {flow.unload69()}}
                 Button("Analyser · GGUF + mmproj"){flow.ask69(intent,role:role,warm:flow.keepWarm69,useContext:history)}
                     .disabled(locked || intent.isEmpty || flow.image69==nil)
-                if !flow.metrics69.isEmpty {Text(flow.metrics69).font(.caption).textSelection(.enabled)}
+                if !flow.metrics69.isEmpty {
+                    Text(flow.metrics69).font(.caption).textSelection(.enabled)
+                    ShareLink(item:flow.metrics69){Text("Exporter la mesure seule")}
+                }
                 if !flow.answer69.isEmpty {
                     Text(flow.answer69).textSelection(.enabled)
                     Button("Mémoriser le texte seul"){flow.note("Avis à vérifier · "+flow.metrics69+"\n"+flow.answer69)}

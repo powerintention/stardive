@@ -3,6 +3,17 @@ import Foundation
 import StardiveProtocol
 
 public enum PIStudio69 {
+    // A conservative veto for contradictory hints, independent of the fuzzy score.
+    public static func constraints(_ q:String)->[String] {
+        let keys=Set("non ne pas jamais sans refuse interdit annuler stop plus seulement uniquement aucun aucune avant apres sauf maximum minimum demain hier lundi mardi mercredi jeudi vendredi samedi dimanche aujourd hui prive privee public publique famille partenaires envoyer transmettre partager transferer publier poster supprimer effacer deplacer lire enregistrer conserver ouvrir fermer copier payer acheter appeler exporter importer synchroniser modifier remplacer valider annuler personnel professionnel local distant hors ligne demi tiers quart minuit midi zero deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize vingt trente quarante cinquante cent".split(separator:" ").map(String.init))
+        let apps=Set("notes safari fichiers notion calculatrice chatgpt raccourcis stardive master youtube".split(separator:" ").map(String.init))
+        let folded=q.folding(options:[.caseInsensitive,.diacriticInsensitive],locale:Locale(identifier:"fr_FR"))
+        let tokens=folded.replacingOccurrences(of:"(\\d)\\s*h\\b",with:"$1 h",options:.regularExpression).split{!$0.isNumber && !$0.isLetter}.map(String.init)
+        let order=tokens.filter{apps.contains($0)}
+        let base=tokens.filter{keys.contains($0) || $0.contains(where:{$0.isNumber})}
+        return base+["/"]+order
+    }
+
     public static func accepts(_ q:String,max:Int=260)->Bool {
         !q.utf8.contains(0) && q.utf16.count<=max && !PIFlow67.words(q).isEmpty
     }
@@ -25,11 +36,14 @@ public enum PIStudio69 {
     // Retrieve only a vocabulary hint. Nothing from this path can grant or extend a permission.
     public static func suggestion(_ all:[Lens],user:String,q:String,version:String)->Lens? {
         guard accepts(q) else{return nil}
-        let tokens=PIFlow67.words(q)
+        let neutral:Set<String>=["retrouve","retrouver","montre","comment","peux","pourquoi","quel","quelles","quelle"]
+        let tokens=PIFlow67.words(q).subtracting(neutral)
+        let boundary=constraints(q)
         var best:Lens?
         var bestScore=0.0,second=0.0
         for item in all.prefix(48) where item.usable && item.user==user && item.version==version {
-            let ref=PIFlow67.words(item.question)
+            let ref=PIFlow67.words(item.question).subtracting(neutral)
+            guard boundary==constraints(item.question),tokens.isSubset(of:ref) || ref.isSubset(of:tokens) else{continue}
             let common=ref.intersection(tokens).count
             guard common>=2 else{continue}
             let score=Double(2*common)/Double(ref.count+tokens.count)

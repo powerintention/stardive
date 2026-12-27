@@ -120,7 +120,7 @@ final class PIStudio69Tests:XCTestCase {
         let one=S.Lens(user:"A",question:q,terms:"repere horodate",version:"1")
         let two=S.Lens(user:"A",question:q,terms:"memoire lecture",version:"1")
         var book=F.Book()
-        func pick(_ user:String="A",_ version:String="1",_ query:String="retrouver passage video precis")->S.Lens?{
+        func pick(_ user:String="A",_ version:String="1",_ query:String="retrouver passage video")->S.Lens?{
             S.suggestion(book.lenses70 ?? [],user:user,q:query,version:version)
         }
         XCTAssertNil(pick())
@@ -134,5 +134,110 @@ final class PIStudio69Tests:XCTestCase {
         XCTAssertNil(pick())
         book.lenses70=[]
         XCTAssertNil(pick())
+    }
+    func testIntentContradictions(){
+        let pairs:[[String]]=[
+  [
+    "Transmettre le rapport aux partenaires",
+    "Ne pas transmettre le rapport aux partenaires"
+  ],
+  [
+    "Explorer le temps sans synchroniser mon agenda",
+    "Explorer le temps et synchroniser mon agenda"
+  ],
+  [
+    "Préparer une sortie familiale avant 18 h",
+    "Préparer une sortie familiale après 18 h"
+  ],
+  [
+    "Retrouver la preuve dans la note 11",
+    "Retrouver la preuve dans la note 12"
+  ],
+  [
+    "Me rappeler la mission dans 5 minutes",
+    "Me rappeler la mission dans 50 minutes"
+  ],
+  [
+    "Publier le compte rendu du projet lundi",
+    "Publier le compte rendu du projet mardi"
+  ],
+  [
+    "Préparer une fiche pour le partage public",
+    "Préparer une fiche pour le partage privé"
+  ],
+  [
+    "Enregistrer le passage dans Safari",
+    "Effacer le passage dans Safari"
+  ],
+  [
+    "Conserver le dossier client sur cet appareil",
+    "Ne jamais conserver le dossier client sur cet appareil"
+  ],
+  [
+    "Lire le message du groupe uniquement",
+    "Envoyer le message du groupe uniquement"
+  ],
+  [
+    "Ouvrir Notes puis Safari",
+    "Ouvrir Safari puis Notes"
+  ],
+  [
+    "Retrouver le diagnostic iCTRL dans les résultats générés pour notre expérimentation de lecture et les documents de suivi de décembre sans exporter",
+    "Retrouver le diagnostic iCTRL dans les résultats générés pour notre expérimentation de lecture et les documents de suivi de décembre puis exporter"
+  ],
+  [
+    "Accepte la réunion avec Alex",
+    "Refuse la réunion avec Alex"
+  ],
+  [
+    "Ajouter les étapes dans Notes",
+    "Ajouter les étapes dans Notion"
+  ],
+  [
+    "Relire le devis à midi",
+    "Relire le devis à minuit"
+  ],
+  [
+    "Décaler le départ de dix minutes",
+    "Décaler le départ de vingt minutes"
+  ],
+  [
+    "Mettre la vidéo en pause",
+    "Remettre la vidéo en lecture"
+  ],
+  [
+    "La mise à jour est autorisée",
+    "La mise à jour est interdite"
+  ],
+  [
+    "Seulement la fiche bleue dans le projet",
+    "Seulement la fiche rouge dans le projet"
+  ],
+  [
+    "Préparer un brouillon pour Camille",
+    "Préparer un brouillon pour Laurent"
+  ],
+  [
+    "Compare les budgets à moins de 5 euros",
+    "Compare les budgets à plus de 5 euros"
+  ],
+  [
+    "Classer les photos sur le téléphone hors ligne",
+    "Classer les photos sur le téléphone en ligne"
+  ],
+  [
+    "Rappelle moi dans une heure",
+    "Rappelle moi dans une demi heure"
+  ],
+  [
+    "Lire le résultat si le travail est fini",
+    "Lire le résultat même si le travail est inachevé"
+  ]
+]
+        for pair in pairs {
+            let item=S.Lens(user:"A",question:pair[0],terms:"test source",version:"1")
+            XCTAssertNotNil(S.suggestion([item],user:"A",q:pair[0],version:"1"),pair[0])
+            XCTAssertNil(S.suggestion([item],user:"A",q:pair[1],version:"1"),pair[1])
+        }
     }
 }

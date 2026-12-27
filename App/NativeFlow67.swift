@@ -157,7 +157,7 @@ import StardiveProtocol
         let item=PIStudio69.Lens(user:owner70,question:job.goal,terms:terms,version:job.version)
         guard item.usable else{status="Piste invalide ou identique.";return}
         var items=book.lenses70 ?? []
-        items.removeAll{$0.user==item.user && $0.version==item.version && Flow.words($0.question)==Flow.words(item.question)}
+        items.removeAll{$0.user==item.user && $0.version==item.version && Flow.words($0.question)==Flow.words(item.question) && PIStudio69.constraints($0.question)==PIStudio69.constraints(item.question)}
         items.insert(item,at:0)
         book.lenses70=Array(items.prefix(48))
         status="Piste validée pour ce profil et cet index · 48 associations maximum."
@@ -244,6 +244,8 @@ import StardiveProtocol
         guard heat != .serious && heat != .critical else{status="Laisse refroidir l’appareil avant la vision.";unload69();return}
         guard let path=try? PIAsset.location(PIAsset.selected("GGUF")).path,
               let proj=try? PIAsset.location(PIAsset.selected("mmproj")).path else{status="Choisis un GGUF multimodal et son mmproj dans Diagnostic.";return}
+        let info=ProcessInfo.processInfo
+        let config=" · OS "+info.operatingSystemVersionString+" · GGUF "+String(PIAsset.selected("GGUF").prefix(8))+" · projection "+String(PIAsset.selected("mmproj").prefix(8))+" · image "+String(data.count)+" o"
         let focus=PIStudio69.roles[role]
         let previous=useContext ? String(answer69.suffix(360)):""
         guard q.utf16.count<=320,!q.utf8.contains(0) else{status="Question trop longue ou invalide · maximum 320 unités UTF-16.";return}
@@ -268,7 +270,7 @@ import StardiveProtocol
             self.analyzing=false;self.visionRunning69=false;self.pilotTask69=nil
             let ms=Int((ProcessInfo.processInfo.systemUptime-start)*1000)
             let load=reuse==1 ? "paire réutilisée":"sans réutilisation"
-            self.metrics69=focus+" · "+self.imageOrigin69+" · \(ms) ms · "+load+" · code \(rc)"
+            self.metrics69=focus+" · "+self.imageOrigin69+" · \(ms) ms · "+load+" · code \(rc)"+config+" · thermique \(heat.rawValue) → \(ProcessInfo.processInfo.thermalState.rawValue)"
             let answer=(raw.components(separatedBy:"</think>").last ?? "").trimmingCharacters(in:.whitespacesAndNewlines)
             guard (rc==0 || rc==12),!answer.isEmpty,!answer.contains("<think>") else{
                 let errors:[Int32:String]=[1:"GGUF incompatible",2:"contexte indisponible",3:"modèle de dialogue",4:"projecteur incompatible",5:"image invalide",6:"contexte trop grand",7:"échec du décodage",10:"délai ou interruption",11:"moteur occupé"]
