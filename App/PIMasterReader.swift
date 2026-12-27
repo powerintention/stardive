@@ -37,7 +37,8 @@ struct PITranscript56: FileDocument {
         guard ready,UIApplication.shared.applicationState == .active else{return}
         let gen=generation112
         do {
-            let value=try await call46("return window.piContext58?.(term,visible==='1') || ''",["term":term,"visible":show ? "1":"0"])
+            let events=String(decoding:try JSONEncoder().encode(Array(receipts57.suffix(4))),as:UTF8.self)
+            let value=try await call46("return window.piContext58?.(term,visible==='1',JSON.parse(events)) || ''",["events":events,"term":term,"visible":show ? "1":"0"])
             guard gen==generation112 else{return}
             if value.isEmpty {note="Contexte indisponible. Charge la Master 118.";return}
             log53(show ? "Contexte local · "+term:"Contexte avant parcours",String(value.prefix(4200)))
@@ -614,8 +615,8 @@ struct PITranscript56: FileDocument {
         ready=true
         web.evaluateJavaScript(#"""
 (()=>{
- if(window.piContext58||!window.PIPilot42||!document.getElementById('hwState118'))return
- const api=window.PIPilot42
+ if(window.piContext58)return
+ const api=()=>window.PIPilot42
  const d=document.createElement('dialog')
  d.style.cssText='width:92vw;max-width:680px;max-height:82vh;overflow:auto;background:#10293a;color:#efffff;border:1px solid #70ebcc;border-radius:20px;padding:18px;font:16px/1.5 system-ui;box-sizing:border-box'
  d.innerHTML='<button style="float:right">Fermer</button><b style="color:#85efd2">PI · Contexte 119</b><p>Notes locales · TXT, Markdown ou GZ. Les extraits restent dans cette page jusqu’à son rechargement ou leur retrait.</p><input type="file" multiple style="max-width:100%"><p role="status"></p><input type="search" placeholder="Rechercher dans les notes" style="width:100%;padding:10px;font-size:16px;color:#10293a;background:white"><button>Rechercher</button> <button>Mission actuelle</button> <button>Retirer les notes</button><article style="white-space:pre-wrap;overflow-wrap:anywhere"></article><details><summary>Mapping de la mission</summary><div style="white-space:pre-wrap"></div></details>'
@@ -625,17 +626,19 @@ struct PITranscript56: FileDocument {
  const [file,q]=d.querySelectorAll('input'),out=d.querySelector('article'),info=d.querySelector('[role=status]')
  let chunks=[],size=0,epoch=0
  const norm=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
- const current=()=>{try{return JSON.parse(api.save112()).missions.at(-1)}catch{return null}}
+ const current=()=>{try{return JSON.parse(api().save112()).missions.at(-1)}catch{return null}}
  function render(query,show){
- const m=current(),term=query||m?.subject||'',words=[...new Set(norm(term).split(' ').filter(x=>x.length>2&&!/^(les|une|pour|sur|dans|des|avec|qui|est|mes|aux|par|que|mon|nos|cette|plus|nous|fait)$/.test(x)))].slice(0,22)
- const top=[]
+ const m=current(),term=query||m?.subject||api()?.context?.()?.goal||'',words=[...new Set(norm(term).split(' ').filter(x=>x.length>2&&!/^(les|une|pour|sur|dans|des|avec|qui|est|mes|aux|par|que|mon|nos|cette|plus|nous|fait)$/.test(x)))].slice(0,22)
+ const top=[],exact=' '+norm(term)+' '
  if(words.length)for(const c of chunks){
  const hit=words.filter(w=>c.key.includes(' '+w+' ')).length
- if(hit>=Math.min(2,words.length))top.push({c,score:hit+(c.key.includes(' '+norm(term)+' ')?5:0)})
+ if(hit>=Math.min(2,words.length))top.push({c,score:hit+(c.key.includes(exact)?5:0)})
  }
  const matches=top.sort((a,b)=>b.score-a.score).slice(0,4).map(({c})=>c.ref+'\n'+c.text)
- const observed=document.getElementById('hwState118').textContent
- const head=[m?'Mission '+m.id+' · '+m.subject:'Sans mission',document.getElementById('hwLink118').textContent,observed].join('\n')
+ const c=api()?.context?.()||{}
+ const dim=Object.entries(c.dimensions||{}).map(([k,v])=>k+' · '+v).join(' / ')
+ const h=new Date().getHours(),slot=h-h%2
+ const head=[new Date().toLocaleString('fr-FR')+' · '+slot+' h – '+(slot+2)+' h',m?'Mission '+m.id+' · '+m.subject:'Sans mission','Node '+(c.node||'—')+' · '+dim,c.goal,c.live,m?.map113?.short,...recent.slice(-4)].filter(Boolean).join('\n')
  out.textContent=head+'\n\n'+(matches.length?'Pistes documentaires · à vérifier\n'+matches.join('\n\n'):chunks.length?'Aucun extrait suffisamment proche.':'Aucune note chargée.')
  d.querySelector('details div').textContent=m?.map113?.full||'Mapping indisponible'
  if(show){if(!d.open)d.showModal();d.scrollTop=0}
@@ -676,7 +679,7 @@ struct PITranscript56: FileDocument {
  refresh.onclick=()=>{q.value='';render('',true)}
  clear.onclick=()=>{epoch++;chunks=[];size=0;info.textContent='Notes retirées de cette page';refresh.onclick()}
  q.onkeydown=e=>{if(e.key==='Enter')go.click()}
- window.piContext58=(term,show)=>{if(show)q.value=term;return render(term,show)}
+ let recent=[];window.piContext58=(term,show,events)=>{if(Array.isArray(events))recent=events;if(show)q.value=term;return render(term,show)}
 })()
 """#)
         run("contexte")

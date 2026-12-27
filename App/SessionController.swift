@@ -300,6 +300,7 @@ final class SessionController: ObservableObject {
             if trip {
                 let ms=Int(Date().timeIntervalSince(start)*1000)
                 reader.heard57("Parcours vérifié · "+String(targets.count)+" cibles · "+String(ms)+" ms")
+                await reader.context58(show:false)
                 if reader.retain112 {await reader.save112()}
             }
         }catch{
