@@ -37,6 +37,9 @@ import AVFoundation
     @Published private(set) var chain54=false
     @Published private(set) var stage54=""
     @Published var open54=false
+    @Published var long51=false
+    @Published var recursive51=false
+    private var more51=false
     private var loop54:Task<Void,Never>?
     private var listen54=false
     private var input54=""
@@ -73,7 +76,14 @@ import AVFoundation
         cancel46()
         stage54="Préparation locale"
         loop54=Task { @MainActor in
+            let long=self.long51
+            let timer=Task { @MainActor [weak self] in
+                do {try await Task.sleep(nanoseconds:7_200_000_000_000)} catch {return}
+                guard long,let self,self.chain54 else{return}
+                self.end54(session)
+            }
             let reason=await self.rounds54(session)
+            timer.cancel()
             self.listen54=false
             await session.stop()
             self.cancel46()
@@ -88,14 +98,15 @@ import AVFoundation
     private func rounds54(_ session:SessionController) async -> String {
         let stopped="Dialogue interrompu."
         guard (try? await call46("return window.PIPilot42?.chain54?.(true) ?? ''",[:]))=="local54" else{return "Ouvre la Master locale 54."}
-        for n in 1...16 {
+        let limit=long51 ? 240 : 16
+        for n in 1...limit {
             guard !Task.isCancelled,ready,session.canConfigure,UIApplication.shared.applicationState == .active else{return stopped}
-            stage54="Micro en préparation · \(n)/16"
+            stage54="Micro en préparation · \(n)/\(limit)"
             input54=""
             await session.start(reader:self)
             guard ready,!Task.isCancelled,session.isRunning else{return "Micro indisponible."}
             listen54=true
-            stage54="Écoute · \(n)/16 · "+(open54 ? "parole libre":"dis Pilote puis ta demande")
+            stage54="Écoute · \(n)/\(limit) · "+(open54 ? "parole libre":"dis Pilote puis ta demande")
             for _ in 0..<450 {
                 if !ready || Task.isCancelled || !session.isRunning || !input54.isEmpty {break}
                 try? await Task.sleep(nanoseconds:100_000_000)
@@ -106,15 +117,25 @@ import AVFoundation
             guard !Task.isCancelled,session.canConfigure,UIApplication.shared.applicationState == .active else{return stopped}
             if input54.isEmpty{return "45 secondes sans demande reconnue."}
             if input54=="stop"{return "Dialogue terminé."}
-            stage54="Réflexion · \(n)/16"
+            stage54="Réflexion · \(n)/\(limit)"
             done54=false
             failed54=false
             pending54=nil
             last46=""
+            more51=false
             converse(input54)
             await task46?.value
+            if recursive51 && more51 && !failed54 {
+                for phase in ["critique","révision"] {
+                    guard !Task.isCancelled,ready,UIApplication.shared.applicationState == .active,more51,!failed54 else{break}
+                    more51=false
+                    stage54="Mission PI · "+phase+" · micro fermé"
+                    converse("suite interne pilote "+phase)
+                    await task46?.value
+                }
+            }
             guard !Task.isCancelled,pending54 != nil else{return note}
-            stage54="Réponse · \(n)/16 · micro coupé"
+            stage54="Réponse · \(n)/\(limit) · micro coupé"
             for _ in 0..<1800 {
                 if done54 || Task.isCancelled {break}
                 try? await Task.sleep(nanoseconds:100_000_000)
@@ -123,7 +144,7 @@ import AVFoundation
             if failed54{return note}
             try? await Task.sleep(nanoseconds:600_000_000)
         }
-        return "16 tours terminés. Relance Enchaîner si tu veux continuer."
+        return "\(limit) tours terminés. Relance Enchaîner si tu veux continuer."
     }
     @Published var armed55=false
     @Published private(set) var rec55=false
@@ -309,6 +330,11 @@ import AVFoundation
                     }
                 }
                 guard self.serial==key,!Task.isCancelled else{return}
+                if self.chain54 && self.recursive51 && obj["next108"]=="1" && reply != fallback && !reply.isEmpty {
+                    self.last46=reply
+                    self.more51=true
+                    return
+                }
                 self.last46=reply
                 self.note=String(reply.prefix(240))
                 if self.aloud || self.chain54 {self.replay()}
@@ -438,7 +464,9 @@ struct PIMasterReader:View {
                 if reader.dialog && !reader.chain54 {
                     Button("Enchaîner"){reader.begin54(session)}.disabled(reader.thinking || !session.canConfigure || !reader.ready)
                     Menu {
-                        Toggle("Sans préfixe pendant les 16 tours",isOn:$reader.open54)
+                        Toggle("Sans préfixe pendant la session",isOn:$reader.open54)
+                        Toggle("Bi-Hour · 2 h maximum au premier plan",isOn:$reader.long51)
+                        Toggle("Mission PI · critique et révision locales",isOn:$reader.recursive51)
                         Toggle("Armer une capture vidéo de l’app",isOn:$reader.armed55).disabled(reader.rec55 || reader.changing55)
                         Toggle("Lire les réponses",isOn:$reader.aloud)
                         Picker("Moteur du dialogue",selection:$reader.engine47) {
