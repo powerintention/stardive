@@ -8,6 +8,20 @@ import Vision
 import FoundationModels
 import AVFoundation
 
+struct PITranscript56: FileDocument {
+    static var readableContentTypes: [UTType] { [.plainText] }
+    let bytes: Data
+    init(_ lines: [String]) {
+        bytes = Data(("Stardive · Transcription locale · "+Date().formatted()+"\n"+String(lines.count)+" entrées conservées · ordre chronologique\n\n"+lines.reversed().joined(separator:"\n\n")+"\n").utf8)
+    }
+    init(configuration: ReadConfiguration) throws {
+        guard let data=configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        bytes=data
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents:bytes)
+    }
+}
 @MainActor final class PIReader: NSObject, ObservableObject, WKNavigationDelegate, AVSpeechSynthesizerDelegate {
     @Published var note="Ouvrez une Master HTML de confiance. Les modifications de cette session restent dans le lecteur."
     @Published var ready=false
@@ -106,12 +120,30 @@ import AVFoundation
     private let synth=AVSpeechSynthesizer()
     private var task46:Task<Void,Never>?
     private var last46=""
+    @Published var exporting56=false
+    @Published var transcript56:PITranscript56?
+    private var request56=false
+    private func exportOrder56(_ text:String)->Bool {
+        var q=PILesson.key(text)
+        for prefix in ["ok pilote ","pilote ","peux tu ","je veux "] where q.hasPrefix(prefix) { q=String(q.dropFirst(prefix.count)) }
+        for suffix in [" s il te plait"," maintenant"] where q.hasSuffix(suffix) {q=String(q.dropLast(suffix.count))}
+        let verbs=["exporte","exporter","telecharge","telecharger","sauvegarde","enregistre"]
+        let objects=["la transcription","le transcript","la conversation","toute la conversation","le dialogue","les echanges","mes echanges","nos echanges","tous les echanges","tous nos echanges","tous mes echanges","le fil","le journal vocal","la discussion","tout le dialogue","tout le fil","tout"]
+        return ["exporter","exporte","export","export vocal","export complet","appuie sur exporter","appuie sur le bouton exporter"].contains(q) || verbs.contains {v in objects.contains {q==v+" "+$0}}
+    }
+    func export56(){
+        guard !thinking,!exporting56,!lines53.isEmpty else{return}
+        if chain54 {request56=true;return}
+        guard UIApplication.shared.applicationState == .active else{return}
+        transcript56=PITranscript56(lines53)
+        exporting56=true
+    }
     @Published var lines53=[String]()
     @Published var paused53=false
     @Published var playback53=""
     private func log53(_ who:String,_ text:String){
         lines53.insert(who+"  ·  "+Date().formatted(date:.omitted,time:.standard)+"\n"+text,at:0)
-        if lines53.count>120 {lines53.removeLast()}
+        // Keep all entries until reset, including every turn of a long session.
     }
     func interrupted53(){
         if chain54 || thinking || synth.isSpeaking {
@@ -193,6 +225,10 @@ import AVFoundation
             self.stage54=""
             self.chain54=false
             self.loop54=nil
+            if self.request56 {
+                self.request56=false
+                self.export56()
+            }
         }
     }
     private func rounds54(_ session:SessionController) async -> String {
@@ -217,6 +253,11 @@ import AVFoundation
             guard !Task.isCancelled,session.canConfigure,UIApplication.shared.applicationState == .active else{return stopped}
             if input54.isEmpty{return "45 secondes sans demande reconnue."}
             if input54=="stop"{return "Dialogue terminé."}
+            if exportOrder56(input54) {
+                guard !lines53.isEmpty else{return "Aucun échange à exporter."}
+                request56=true
+                return "Choisis le dossier de destination. Le micro est arrêté."
+            }
             stage54="Réflexion · \(n)/\(limit)"
             done54=false
             failed54=false
@@ -363,6 +404,10 @@ import AVFoundation
         guard ready,dialog,!thinking,!text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else{return}
         guard text.count<=1600 else {note="Limite de 1 600 caractères par message.";return}
         cancel46()
+        if exportOrder56(text) {
+            if lines53.isEmpty {note="Aucun échange à exporter."} else {export56()}
+            return
+        }
         let heading53=text.hasPrefix("suite interne pilote ") ? String(text.dropFirst(21)) : ""
         if heading53.isEmpty {log53("Demande reçue",text)}
         let order=PILesson.key(text)
@@ -453,6 +498,9 @@ import AVFoundation
                     }
                 }
                 guard self.serial==key,!Task.isCancelled else{return}
+                if reply != fallback && !fallback.isEmpty {
+                    self.log53(heading53.isEmpty ? "Proposition locale" : "Instruction interne · "+heading53,fallback)
+                }
                 self.log53(heading53.isEmpty ? "Réponse" : "Étape · "+heading53,reply)
                 self.playback53=reply
                 if self.chain54 && self.recursive51 && obj["next108"]=="1" && reply != fallback && !reply.isEmpty {
@@ -659,7 +707,11 @@ struct PIMasterReader:View {
             }
             if !reader.lines53.isEmpty {
                 HStack {
-                    Button("Transcription"){history53=true}
+                    Button("Transcription"){history53=true}.disabled(reader.chain54 && reader.thinking)
+                    Button("Exporter"){
+                        if reader.chain54 { reader.export56();reader.end54(session) }
+                        else { reader.export56() }
+                    }.disabled(reader.thinking)
                     Spacer()
                     if !reader.chain54 {
                         Button("Réécouter"){reader.repeat53()}.disabled(reader.thinking || reader.playback53.isEmpty || !session.canConfigure)
@@ -712,11 +764,18 @@ struct PIMasterReader:View {
             Button("Supprimer",role:.destructive){reader.forget112()}
             Button("Annuler",role:.cancel){}
         }
+        .fileExporter(isPresented:$reader.exporting56,document:reader.transcript56,contentType:.plainText,defaultFilename:"Stardive-\(Int(Date().timeIntervalSince1970)).txt"){ result in
+            reader.transcript56=nil
+            switch result {
+            case .success(let url): reader.note="Transcription enregistrée · "+url.lastPathComponent
+            case .failure: reader.note="Export interrompu. La transcription reste accessible."
+            }
+        }
         .sheet(isPresented:$history53){
             NavigationStack {
                 ScrollView {
                     LazyVStack(alignment:.leading,spacing:18){
-                        Text("Session locale · plus récent en haut · 120 entrées maximum. Le texte reçu peut différer des mots prononcés.").font(.caption)
+                        Text("Session locale · plus récent en haut · du début de la session au dernier tour conservé. Le texte reçu peut différer des mots prononcés.").font(.caption)
                         ForEach(Array(reader.lines53.enumerated()),id:\.offset){entry in
                             Text(entry.element).fixedSize(horizontal:false,vertical:true)
                             Divider()
