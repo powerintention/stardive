@@ -67,6 +67,9 @@ public enum PIFlow67 {
     // Persist only the cursor, references and selected extracts. Never persist an authorization.
     public struct Reading:Codable,Identifiable,Equatable {
         public var id=UUID()
+        public var alias70:String?
+        public var owner70:String?
+        public var added70:Bool?
         public let goal:String
         public let version:String
         public let start:Date
@@ -76,7 +79,7 @@ public enum PIFlow67 {
         public var skipped=0
         public var history=[String]()
         public init(_ goal:String, version:String, hours:Int, at date:Date) {
-            self.goal=String(goal.prefix(140));self.version=version
+            self.goal=goal;self.version=version
             start=date;end=date.addingTimeInterval(Double(min(6,max(2,hours)))*3600)
         }
         public func allows(_ doc:Int, version:String, at date:Date)->Bool {
@@ -85,14 +88,15 @@ public enum PIFlow67 {
         public mutating func record(_ doc:Int, version:String, extract:String, at date:Date)->Bool {
             guard allows(doc,version:version,at:date),!extract.isEmpty else{return false}
             if extract=="NONE" {skipped+=1;history.append("Note \(doc) · aucun passage")}
-            else {found+=1;history.append(String(extract.prefix(1750)))}
+            else {found+=1;history.append(extract.count>6500 ? String(extract.prefix(6490))+" […]":extract)}
             pending.removeFirst();return true
         }
         public var report:String {
-            ([goal,"\(11-pending.count)/11 notes · \(found) avec extrait · \(skipped) sans résultat"]+history).joined(separator:"\n\n")
+            ([goal+(alias70.map{"\nPiste complémentaire · "+$0} ?? ""),"\(11-pending.count)/11 notes · \(found) avec extrait · \(skipped) sans résultat"]+history).joined(separator:"\n\n")
         }
     }
     public struct Book:Codable {
+        public var lenses70:[PIStudio69.Lens]?
         public var jobs:[Reading]?
         public var alert68:Bool?
         public var entries:[Entry]=[]
@@ -103,7 +107,7 @@ public enum PIFlow67 {
         public var last:Date?
         public init(){}
         public mutating func begin(source:String,goal:String,hours:Int,now:Date) {
-            self.source=source;self.goal=String(goal.prefix(140))
+            self.source=source;self.goal=goal
             cutoff=now.addingTimeInterval(Double(min(6,max(2,hours)))*3600)
             scans=0;outside=0;repeats=0;found=0;gaps=0;last=now
         }

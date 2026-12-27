@@ -100,4 +100,39 @@ final class PIStudio69Tests:XCTestCase {
         for id in ["a","com.apple.springboard","a","me","me"] {z.receive(id,at:t)}
         XCTAssertNil(z.draft)
     }
+    func testIntentFidelityAndIndexBoundary(){
+        let q=String(repeating:"ab ",count:49)+"ne rien envoyer"
+        XCTAssertTrue(S.accepts(q))
+        let reading=F.Reading(q,version:"1",hours:2,at:t)
+        XCTAssertEqual(reading.goal,q)
+        var book=F.Book()
+        book.begin(source:"Safari",goal:q,hours:2,now:t)
+        XCTAssertEqual(book.goal,q)
+        XCTAssertFalse(S.accepts(String(repeating:"📱",count:130)+"X"))
+        XCTAssertFalse(S.accepts("objectif\u{0}secret"))
+        XCTAssertTrue(S.accepts(String(repeating:"ab",count:130)))
+        let text=S.combine("aaa\n\nbbb\n\nccc","ddd\n\neee\n\nfff")
+        XCTAssertTrue(S.digest(text).contains("fff"))
+        XCTAssertEqual(S.combine("NONE","NONE"),"NONE")
+    }
+    func testTeachRecallRevoke() throws {
+        let q="retrouver passage chronometre video"
+        let one=S.Lens(user:"A",question:q,terms:"repere horodate",version:"1")
+        let two=S.Lens(user:"A",question:q,terms:"memoire lecture",version:"1")
+        var book=F.Book()
+        func pick(_ user:String="A",_ version:String="1",_ query:String="retrouver passage video precis")->S.Lens?{
+            S.suggestion(book.lenses70 ?? [],user:user,q:query,version:version)
+        }
+        XCTAssertNil(pick())
+        book.lenses70=[one]
+        book=try JSONDecoder().decode(F.Book.self,from:JSONEncoder().encode(book))
+        XCTAssertEqual(pick(),one)
+        XCTAssertNil(pick("B"))
+        XCTAssertNil(pick("A","2"))
+        XCTAssertNil(pick("A","1","recette video"))
+        book.lenses70=[one,two]
+        XCTAssertNil(pick())
+        book.lenses70=[]
+        XCTAssertNil(pick())
+    }
 }

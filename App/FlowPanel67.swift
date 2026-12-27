@@ -60,7 +60,7 @@ private struct FlowPanel67:View {
                 if tab==0 {watch}
                 if tab==1 {video}
                 if tab==2 {memory}
-            }.navigationTitle("FloW  ·  69").navigationBarTitleDisplayMode(.inline)
+            }.navigationTitle("FloW  ·  70").navigationBarTitleDisplayMode(.inline)
             .toolbar{ToolbarItem(placement:.confirmationAction){Button("Fermer"){dismiss()}}}
             .onAppear{source=flow.book.source;goal=flow.book.goal}
             .confirmationDialog("Effacer le carnet FloW et la veille ?",isPresented:$erase){
@@ -70,13 +70,31 @@ private struct FlowPanel67:View {
     }
     private var documents:some View {
         Group {
-            Section("Mission · Master 131"){
-                TextField("Intention de recherche",text:$goal,axis:.vertical)
+            Section("Mission · index de la Master"){
+                TextField("Intention de recherche",text:$goal,axis:.vertical).disabled(flow.active)
+                    .onChange(of:goal){_,_ in flow.extra70=""}
+                Group {
+                TextField("Profil de recherche",text:$flow.owner70).disabled(flow.active)
+                Text("Le profil filtre les suggestions. Il ne verrouille pas le carnet partagé.").font(.caption)
+                TextField("Deuxième piste facultative · 120 unités",text:$flow.extra70,axis:.vertical).disabled(flow.active)
+                Button("Retrouver ma correction"){Task{await flow.suggest70(goal,reader,model:false)}}.disabled(flow.active || flow.analyzing || !reader.ready)
+                Button("Proposer des synonymes · GGUF"){Task{await flow.suggest70(goal,reader,model:true)}}.disabled(flow.active || flow.analyzing || !reader.ready)
+                if !flow.answer69.isEmpty {
+                    Button("Reprendre ma question visuelle"){goal=flow.request70;flow.extra70=""}.disabled(flow.active)
+                }
+                Text("La question reste entière. Les deux recherches sont séparées. Vérifie les termes, puis ajoute la mission.").font(.caption)
+                DisclosureGroup("Pistes enregistrées"){
+                    ForEach((flow.book.lenses70 ?? []).filter{$0.user==flow.owner70}){item in
+                        Text(item.question+" → "+item.terms)
+                        Button("Oublier cette piste",role:.destructive){flow.forget70(item.id)}
+                    }
+                }
+                }
                 Button("Exemple · diagnostic Safari"){goal="iCTRL Safari multifenêtre"}
                 Toggle("Conserver sur cet appareil",isOn:$flow.remember)
                 Text("Le fichier local contient les missions et les extraits. Désactiver l’option efface le fichier.").font(.caption)
                 Button("Ajouter une mission · \(reader.hours58) h max"){
-                    Task{await flow.enqueue68(goal,reader)}
+                    Task{await flow.enqueue68(goal,reader,withHint:true)}
                 }.disabled(!reader.ready || goal.isEmpty || flow.active)
                 Toggle("Synthèse GGUF par note",isOn:$localModel)
                 Text("Choisis la mission prioritaire. La lecture se termine après 11 notes. Garde Stardive au premier plan. La synthèse facultative demande un modèle installé.").font(.caption)
@@ -84,6 +102,13 @@ private struct FlowPanel67:View {
             ForEach(flow.book.jobs ?? []){job in
                 Section {
                     Text(job.goal).font(.headline)
+                    if let alt=job.alias70 {
+                        Text("Autre piste · "+alt)
+                        if job.pending.isEmpty && job.added70==true {
+                            Button("J’ai vérifié le rapport · retenir cette piste"){flow.learn70(job.id)}
+                                .disabled(flow.active || job.owner70 != flow.owner70)
+                        }
+                    }
                     ProgressView(value:Double(11-job.pending.count),total:11)
                     Text("\(11-job.pending.count)/11 · \(job.found) avec extrait · fin "+job.end.formatted()).font(.caption)
                     if !job.pending.isEmpty {

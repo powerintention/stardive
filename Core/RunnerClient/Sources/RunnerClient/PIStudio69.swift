@@ -3,6 +3,51 @@ import Foundation
 import StardiveProtocol
 
 public enum PIStudio69 {
+    public static func accepts(_ q:String,max:Int=260)->Bool {
+        !q.utf8.contains(0) && q.utf16.count<=max && !PIFlow67.words(q).isEmpty
+    }
+    public struct Lens:Codable,Identifiable,Equatable {
+        public var id=UUID()
+        public let user:String
+        public let question:String
+        public let terms:String
+        public let version:String
+        public let date:Date
+        public init(user:String,question:String,terms:String,version:String,date:Date=Date()){
+            self.user=user;self.question=question;self.terms=terms;self.version=version;self.date=date
+        }
+        public var usable:Bool {
+            !user.isEmpty && user.utf16.count<=40 && !version.isEmpty &&
+            PIStudio69.accepts(question) && PIStudio69.accepts(terms,max:120) &&
+            PIFlow67.words(question) != PIFlow67.words(terms)
+        }
+    }
+    // Retrieve only a vocabulary hint. Nothing from this path can grant or extend a permission.
+    public static func suggestion(_ all:[Lens],user:String,q:String,version:String)->Lens? {
+        guard accepts(q) else{return nil}
+        let tokens=PIFlow67.words(q)
+        var best:Lens?
+        var bestScore=0.0,second=0.0
+        for item in all.prefix(48) where item.usable && item.user==user && item.version==version {
+            let ref=PIFlow67.words(item.question)
+            let common=ref.intersection(tokens).count
+            guard common>=2 else{continue}
+            let score=Double(2*common)/Double(ref.count+tokens.count)
+            guard score>=0.60 else{continue}
+            if score>bestScore {second=bestScore;bestScore=score;best=item}
+            else if best?.terms != item.terms {second=max(second,score)}
+        }
+        return bestScore-second>=0.10 ? best:nil
+    }
+    public static func combine(_ first:String,_ other:String?)->String {
+        guard let other,other != "NONE",!other.isEmpty,other != first else{return first}
+        return (first=="NONE" ? "":first+"\n\n")+"Autre piste · source à vérifier\n"+other
+    }
+    public static func digest(_ evidence:String)->String {
+        let chunks=evidence.components(separatedBy:"\n\n")
+        let n=max(1,1200/max(1,chunks.count))
+        return chunks.prefix(8).map{$0.count>n ? String($0.prefix(n))+" […]":$0}.joined(separator:"\n")
+    }
     public static let roles=["0 · Ikigai","1 · FarMa","2 · FlaM","3 · FraM","4 · FloW","4p5 · ForMa","5 · FloWork","6 · FarM","7 · FolloWork","8 · FaM","9 · Universe"]
     public static let aims=["Retrouve le sens et les contraintes.","Repère les aspirations ou tensions.","Distingue les faits des hypothèses.","Vérifie contexte et moyens.","Indique le prochain geste et son contrôle.","Décris une procédure transmissible.","Décompose le projet en tâches.","Évalue les résultats et le coût.","Cherche un échec et son test.","Vérifie la cohérence collective.","Relie les points de vue utiles."]
     public static func focus(_ payload:[String:JSONValue])->String? {
