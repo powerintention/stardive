@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 61.
+// Modified for the local reader and opt-in cross-app voice session, build 62.
 import UIKit
 import ActionModels
 import AgentLoop
@@ -257,13 +257,33 @@ final class SessionController: ObservableObject {
         }
         guard let phrase=button ?? VideoSpeech.command(raw) else{return true}
         let q=PILesson.key(phrase)
-        guard !moving57,!reader.thinking else{return true}
-        if q.hasPrefix("apprends la touche ") {
-            let input=String(q.dropFirst("apprends la touche ".count)).components(separatedBy:" pour ")
-            if input.count==2 {
-                let route=input[1].components(separatedBy:" puis ").map{$0=="chatgpt" ? "chat gpt":$0}
-                _=learn59(input[0],route)
-            } else {status59="Exemple · apprends la touche bureau pour notion puis fichiers"}
+        guard !moving57,!reader.thinking else{
+            reader.heard57("Occupé · commande non exécutée · "+phrase)
+            return true
+        }
+        if let lesson=PIKey62.lesson(q) {
+            reader.heard57(phrase)
+            let name=PILesson.key(lesson.name)
+            let route=lesson.apps
+            if name.count<2 || name.count>28 || !(1...5).contains(route.count) {
+                status59="Nom et parcours requis. Dis Pilote, crée la touche bureau pour Notion puis Fichiers."
+            } else if let unknown=route.first(where:{apps59[$0]==nil}) {
+                status59="App non reconnue · "+unknown+". Choisis "+apps59.keys.sorted().joined(separator:", ")+"."
+            } else if let existing=keys59[name] {
+                status59=existing==route ? "Déjà enregistrée. Pilote, touche "+name : "Nom déjà pris. Parcours conservé · "+existing.joined(separator:" → ")
+            } else if learn59(name,route) {
+                status59="Enregistrée. "+status59
+            }
+            reader.receipt57(status59)
+            return true
+        }
+        if q=="mes touches" || q=="liste mes touches" || q=="montre mes touches" {
+            let names=keys59.keys.sorted()
+            reader.receipt57(names.isEmpty ? "Aucune touche. Utilise ＋ Touche ou dis Pilote, crée la touche bureau pour Notion puis Fichiers." : "Touches · "+names.joined(separator:", "))
+            return true
+        }
+        if q=="apprend la douche" || q=="apprends la douche" {
+            reader.receipt57("Dictée ambiguë. Essaie Pilote, crée la touche bureau pour Notion puis Fichiers.")
             return true
         }
         if q=="relais gpt" || q=="relais g p t" || q=="prepare le relais" {
@@ -335,12 +355,14 @@ final class SessionController: ObservableObject {
         if lookup {targets=["notion.id",me]}
         if !path.isEmpty {targets=path}
         if trip {reader.heard57("2 Model → 3 Model+Action · "+targets.joined(separator:" → "))}
+        var phase62="observation initiale"
         do {
             let start=Date()
             var expected=me
             var departed=false
             for target in targets {
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
+                phase62="lecture avant "+target
                 let seen=try await phone.observe(includeImage:false)
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
                 let origin=seen.appBundleID.isEmpty ? "identifiant vide":seen.appBundleID
@@ -356,7 +378,9 @@ final class SessionController: ObservableObject {
                 let shouldOpen = !target.isEmpty && (first || target != seen.appBundleID || (target==me && !reader.foreground61))
                 if shouldOpen {
                     reader.heard57("Ouverture demandée · "+target)
+                    phase62="ouverture "+target
                     try await phone.launchKnown61(target)
+                    phase62="contrôle "+target
                 }
                 var actual=seen
                 var returned=false
@@ -421,7 +445,7 @@ final class SessionController: ObservableObject {
         }catch{
             if token57==epoch {
                 let err=error as NSError
-                reader.receipt57("iCTRL interrompu · "+err.domain+" · "+String(err.code)+" · voir la dernière étape dans Transcription.")
+                reader.receipt57("iCTRL interrompu · "+err.domain+" · "+String(err.code)+" · "+phase62+" · dis Pilote, observe l écran.")
             }
         }
         return true

@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 61.
+// Modified for the local reader and opt-in cross-app voice session, build 62.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -728,7 +728,7 @@ private struct PilotDeck59: View {
             ScrollView(.horizontal,showsIndicators:true){
                 HStack {
                     Button("＋ Touche"){edit.toggle()}
-                    ForEach(["Aller retour Safari","Observe l écran","Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
+                    ForEach(["Aller retour Safari","Mes touches","Observe l écran","Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
                         Button(name){Task{await session.press59(name)}}
                     }
                     ForEach(Array(session.keys59.keys.sorted()),id:\.self){name in
@@ -884,7 +884,7 @@ struct PIMasterReader:View {
             if !reader.chain54 {
                 HStack {
                     Menu("Mémoire"){
-                        Button("Contexte 119 · Notes"){Task{await reader.context58()}}.disabled(!reader.ready || reader.thinking)
+                        Button("Contexte · Notes"){Task{await reader.context58()}}.disabled(!reader.ready || reader.thinking)
                         Picker("iCTRL · durée maximale",selection:$reader.hours58){
                             Text("1 Bi-Hour · 2 h").tag(2)
                             Text("2 Bi-Hours · 4 h").tag(4)
