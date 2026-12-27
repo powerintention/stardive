@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 65.
+// Modified for the local reader and opt-in cross-app voice session, build 66.
 import UIKit
 import FoundationModels
 import ActionModels
@@ -189,7 +189,7 @@ final class SessionController: ObservableObject {
 
     /// `listening: false` starts a test session: the microphone runs only to keep the app alive
     /// in the background, and nothing it picks up is recognised or sent anywhere.
-    let apps59=["safari":"com.apple.mobilesafari","fichiers":"com.apple.DocumentsApp","notion":"notion.id","calculatrice":"com.apple.calculator","chat gpt":"com.openai.chat","raccourcis":"com.apple.shortcuts"]
+    let apps59=["notes":PIMap66.notes,"safari":"com.apple.mobilesafari","fichiers":"com.apple.DocumentsApp","notion":"notion.id","calculatrice":"com.apple.calculator","chat gpt":"com.openai.chat","raccourcis":"com.apple.shortcuts"]
     @Published private(set) var keys59=UserDefaults.standard.object(forKey:"localPaths59") as? [String:[String]] ?? [:]
     @Published private(set) var status59=""
     private var streak59=UserDefaults.standard.object(forKey:"localSeries59") as? [String:Int] ?? [:]
@@ -229,6 +229,64 @@ final class SessionController: ObservableObject {
     private weak var bridge57: PIReader?
     private var token57=UUID()
     private var lastRoute63=[String]()
+    @Published private(set) var scan66=""
+    @Published private(set) var extracts66=[String:String]()
+    func clear66(){extracts66.removeAll();scan66=""}
+
+    private func collect66(_ phone:RunnerClient,_ id:String,_ reader:PIReader,_ epoch:UUID) async throws -> Bool {
+        let chat=id==PIMap66.chat
+        let label=chat ? "ChatGPT" : "Notes"
+        var tapped=false
+        var pages=[String]()
+        var previous=""
+        for step in 0..<7 {
+            try await Task.sleep(nanoseconds:500_000_000)
+            let a=try await phone.observe(includeImage:false)
+            try await Task.sleep(nanoseconds:300_000_000)
+            let b=try await phone.observe(includeImage:false)
+            guard token57==epoch,!Task.isCancelled else{return false}
+            guard a.appBundleID==id,b.appBundleID==id else{
+                reader.receipt57("Focus perdu · "+label+" · arrêt sans saisie");return false
+            }
+            scan66=label+" · "+PIMap66.map(b.elements.map{$0.kind})
+            let matches=b.elements.filter{PIMap66.title($0.label,chat:chat)}
+            let old=a.elements.filter{PIMap66.title($0.label,chat:chat)}
+            let content=b.elements.filter{["TextView","StaticText","Text"].contains($0.kind) && !$0.label.isEmpty}
+            let body=content.map{$0.label}.joined(separator:"\n")
+            let stable=body==a.elements.filter{["TextView","StaticText","Text"].contains($0.kind) && !$0.label.isEmpty}.map{$0.label}.joined(separator:"\n")
+            let heading=b.elements.contains{PIMap66.title($0.label,chat:chat) && ["NavigationBar","Header"].contains($0.kind)}
+            let noteBody = !chat && b.elements.contains{$0.kind=="TextView" && PILesson.key(String($0.label.prefix(64))).hasPrefix("note actuelle 12 ")}
+            if !tapped && !heading && !noteBody {
+                if matches.count>1 {reader.receipt57(label+" · titre ambigu. Aucun toucher.");return false}
+                if let m=matches.first {
+                    guard old.count==1,let n=old.first,n.kind==m.kind,n.x==m.x,n.y==m.y,n.width==m.width,n.height==m.height,
+                        ["Cell","Button","StaticText","Link"].contains(m.kind) else{reader.receipt57(label+" · titre instable ou non accessible.");return false}
+                    try await phone.perform(.tap(element:m.index),decidedFrom:b)
+                    tapped=true
+                    previous=body
+                    reader.heard57(label+" · toucher du titre exact demandé")
+                    continue
+                }
+                if step>=2 || !stable || (step>0 && body==previous) {reader.receipt57(label+" · ouvre la liste contenant le titre puis relance.");return false}
+            } else {
+                guard stable else{continue}
+                if pages.isEmpty && tapped && previous==body {continue}
+                guard noteBody || heading || (matches.count==1 && tapped) else{break}
+                guard !body.isEmpty,body != previous else{break}
+                pages.append(String(body.prefix(24000)))
+                extracts66[label]=pages.joined(separator:"\n⟦écran⟧\n")
+                if pages.count>=3 {break}
+            }
+            if step==6 {break}
+            previous=body
+            try await phone.perform(.swipe(.up),decidedFrom:b)
+            reader.heard57(label+" · défilement demandé, relecture")
+        }
+        guard token57==epoch,!Task.isCancelled else{return false}
+        reader.receipt57(label+" · "+String(pages.count)+" écran(s) en mémoire temporaire · à vérifier")
+        return !pages.isEmpty
+    }
+
     private var moving57=false
     private var routeTask65:Task<Void,Never>?
     private var queue65=PISteer65()
@@ -361,9 +419,10 @@ final class SessionController: ObservableObject {
             return true
         }
         let me=Bundle.main.bundleIdentifier ?? ""
-        let apps=["ouvre notion":"notion.id","ouvre raccourcis":"com.apple.shortcuts","ouvre safari":"com.apple.mobilesafari","ouvre fichiers":"com.apple.DocumentsApp","ouvre calculatrice":"com.apple.calculator","ouvre chatgpt":"com.openai.chat","ouvre chat gpt":"com.openai.chat","retour master":me,"retour a la master":me,"reviens a la master":me]
+        let apps=["ouvre notes":PIMap66.notes,"ouvre notion":"notion.id","ouvre raccourcis":"com.apple.shortcuts","ouvre safari":"com.apple.mobilesafari","ouvre fichiers":"com.apple.DocumentsApp","ouvre calculatrice":"com.apple.calculator","ouvre chatgpt":"com.openai.chat","ouvre chat gpt":"com.openai.chat","retour master":me,"retour a la master":me,"reviens a la master":me]
         let lookup=["recherche notion","ouvre la recherche notion","recherche dans notion"].contains(q)
-        var path=[String]()
+        let relay66=PIMap66.route(q)
+        var path=relay66.isEmpty ? [String]() : relay66+[me]
         if q.hasPrefix("touche ") {
             let name=String(q.dropFirst(7))
             guard let list=keys59[name],(1...5).contains(list.count),list.allSatisfy({apps59[$0] != nil}) else{
@@ -375,7 +434,7 @@ final class SessionController: ObservableObject {
         let circuit=guided65 || ["circuit ipad","circuit i pad","parcours ipad","parcours i pad"].contains(q)
         let probe64=["test notion","teste notion","aller retour notion"].contains(q)
         let trip=probe64 || lookup || !path.isEmpty || circuit || ["aller retour safari","aller retour sur safari","teste safari"].contains(q)
-        let scan=["inspecte l ecran","observe l ecran","lis l ecran","etat ecran"].contains(q)
+        let scan=["carte ecran","carte de l ecran","inspecte l ecran","observe l ecran","lis l ecran","etat ecran"].contains(q)
         guard trip || scan || apps[q] != nil else{
             reader.heard57(phrase)
             return false
@@ -388,7 +447,7 @@ final class SessionController: ObservableObject {
         if lookup || probe64 {targets=["notion.id",me]}
         if !path.isEmpty {targets=path}
         queue65=PISteer65(targets)
-        steerable65=trip && !lookup
+        steerable65=trip && !lookup && relay66.isEmpty
         notice65=guided65 ? "Pause automatique après Safari" : ""
         let originalTargets=targets
         let routeName=q
@@ -424,7 +483,27 @@ final class SessionController: ObservableObject {
             var expected=me
             var departed=false
             var verified65=[String]()
-            while let target=queue65.remaining.first {
+            let relay66=PIMap66.route(q)
+            for item in relay66 {extracts66[item==PIMap66.notes ? "Notes":"ChatGPT"]=nil}
+            var complete66=true
+            var notion66="notion.id"
+            if targets.contains(notion66) {
+                phase62="résolution Notion"
+                let result=try? await phone.call("resolve_app",["text":.string("Notion")])
+                guard token57==epoch,!Task.isCancelled else{return true}
+                let rows=result?["apps"]?.arrayValue ?? []
+                let ids=rows.compactMap { row -> String? in
+                    guard row["name"]?.stringValue?.lowercased()=="notion" else{return nil}
+                    return row["bundle_id"]?.stringValue
+                }
+                if Set(ids).count>1 {reader.receipt57("Plusieurs apps Notion. Ouverture suspendue.");return true}
+                if let resolved=PIMap66.unique(ids),resolved=="notion.id" || resolved.hasPrefix("notion.id.") {
+                    notion66=resolved
+                    reader.heard57("Notion · nom résolu · "+resolved)
+                } else {reader.heard57("Notion · nom non confirmé · essai de l’identifiant standard")}
+            }
+            while let requested66=queue65.remaining.first {
+                let target=requested66=="notion.id" ? notion66 : requested66
                 if queue65.paused {
                     try await Task.sleep(nanoseconds:150_000_000)
                     continue
@@ -434,7 +513,7 @@ final class SessionController: ObservableObject {
                 phase62="lecture avant "+target
                 let seen=try await phone.observe(includeImage:false)
                 guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
-                guard queue65.take(revision65)==target else{continue}
+                guard queue65.take(revision65)==requested66 else{continue}
                 if queue65.remaining.isEmpty {steerable65=false}
                 let origin=seen.appBundleID.isEmpty ? "identifiant vide":seen.appBundleID
                 let first=trip && expected==me
@@ -452,7 +531,7 @@ final class SessionController: ObservableObject {
                     reader.heard57("Ouverture demandée · "+target)
                     phase62="ouverture "+target
                     var accepted64=false
-                    if target=="notion.id",reader.foreground61,let url=URL(string:"notion://") {
+                    if requested66=="notion.id",reader.foreground61,let url=URL(string:"notion://") {
                         accepted64=await UIApplication.shared.open(url,options:[:])
                         guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
                         reader.heard57(accepted64 ? "Notion · demande native acceptée, écran à vérifier" : "Notion · lien indisponible, essai iCTRL")
@@ -472,7 +551,11 @@ final class SessionController: ObservableObject {
                 var actual=seen
                 var returned=false
                 if shouldOpen {
-                    for _ in 0..<6 {
+                    for attempt66 in 0..<(trip && target != me && pending64==nil ? 24:6) {
+                        if attempt66==6 {
+                            notice65="Sélectionne la fenêtre de "+target+" · vérification du focus"
+                            reader.receipt57(notice65)
+                        }
                         try await Task.sleep(nanoseconds:400_000_000)
                         guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
                         if target==me && reader.foreground61 && departed {returned=true;break}
@@ -496,7 +579,7 @@ final class SessionController: ObservableObject {
                     return true
                 }
                 let message=returned ? "Retour natif vérifié · fenêtre Master réactivée · "+me : "Écran observé · "+observed+" · "+String(actual.elements.count)+" éléments"
-                if lookup && target=="notion.id" {
+                if lookup && requested66=="notion.id" {
                     try await Task.sleep(nanoseconds:600_000_000)
                     guard token57==epoch,self.loop === loop else{return true}
                     let a=try await phone.observe(includeImage:false)
@@ -522,7 +605,17 @@ final class SessionController: ObservableObject {
                     reader.heard57("5 Action+Feedback · champ de recherche Notion observé. Aucune saisie.")
                 }
                 if queue65.cancelled {return true}
-                verified65.append(target)
+                scan66=observed+" · "+PIMap66.map(actual.elements.map{$0.kind})
+                if target.isEmpty {reader.heard57("Carte écran · "+scan66)}
+                if relay66.contains(target) {
+                    let collected=try await collect66(phone,target,reader,epoch)
+                    guard token57==epoch,!Task.isCancelled else{return true}
+                    if !collected {
+                        complete66=false
+                        queue65=PISteer65([me])
+                    }
+                }
+                verified65.append(requested66)
                 expected=actual.appBundleID
                 reader.heard57("4 Action → 5 Action+Feedback · cible contrôlée")
                 reader.receipt57(message)
@@ -535,6 +628,13 @@ final class SessionController: ObservableObject {
             guard token57==epoch,!Task.isCancelled,!queue65.cancelled else{return true}
             if trip {
                 let targets=verified65
+                if !relay66.isEmpty {
+                    await reader.transfer66(extracts66)
+                    guard token57==epoch,!Task.isCancelled else{return true}
+                    passed=complete66
+                    reader.receipt57(complete66 ? "Lecture terminée · extraits à vérifier dans Relève 123." : "Lecture partielle · consulte Transcription. Aucun texte écrit dans Notes.")
+                    return true
+                }
                 passed=true
                 lastRoute63=lookup ? [] : targets.dropLast().compactMap{target in apps59.first(where:{$0.value==target})?.key}
                 if lastRoute63.count != targets.count-1 {lastRoute63=[]}
@@ -720,6 +820,7 @@ final class SessionController: ObservableObject {
     private func teardown() async {
         lastRoute63=[]
         token57=UUID()
+        clear66()
         routeTask65?.cancel()
         routeTask65=nil
         queue65=PISteer65()

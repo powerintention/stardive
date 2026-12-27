@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 65.
+// Modified for the local reader and opt-in cross-app voice session, build 66.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -174,6 +174,11 @@ struct PITranscript56: FileDocument {
     func isExport57(_ text:String)->Bool {exportOrder56(text)}
     func heard57(_ text:String){log53("Commande iPad",text)}
     private var receipts57=[String]()
+    func transfer66(_ values:[String:String]) async {
+        guard ready,foreground61,!values.isEmpty else{return}
+        let result=try? await call46("return window.piRelay123?.(notes,chat) || ''",["notes":values["Notes"] ?? "","chat":values["ChatGPT"] ?? ""])
+        if result != "OK" {heard57("Ouvre la Master 123 pour importer les extraits.")}
+    }
     func receipt57(_ text:String){
         note=text
         log53("iCTRL",text)
@@ -733,7 +738,7 @@ private struct PilotDeck59: View {
                         }
                     }
                     Button("＋ Touche"){edit.toggle()}
-                    ForEach(["Circuit guidé","Test Notion","Aller retour Safari","Mes touches","Observe l écran","Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
+                    ForEach(["Circuit guidé","Relève 12","Notes 12","ChatGPT 12","Carte écran","Test Notion","Aller retour Safari","Mes touches","Observe l écran","Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
                         Button(name){Task{await session.press59(name)}}
                     }
                     ForEach(Array(session.keys59.keys.sorted()),id:\.self){name in
@@ -741,6 +746,8 @@ private struct PilotDeck59: View {
                     }
                 }.buttonStyle(.borderedProminent)
             }
+            if !session.scan66.isEmpty {Text(session.scan66).font(.caption).lineLimit(3)}
+            if !session.extracts66.isEmpty {Button("Effacer les extraits natifs"){session.clear66()}}
             if !session.notice65.isEmpty {Text(session.notice65).font(.caption)}
             if edit {
                 Text("1 à 5 apps, retour automatique. Les noms et les séries restent sur cet appareil.").font(.caption)
