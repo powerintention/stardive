@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 63.
+// Modified for the local reader and opt-in cross-app voice session, build 64.
 import UIKit
 import FoundationModels
 import ActionModels
@@ -360,7 +360,8 @@ final class SessionController: ObservableObject {
             path=list.compactMap{apps59[$0]}+[me]
         }
         let circuit=["circuit ipad","circuit i pad","parcours ipad","parcours i pad"].contains(q)
-        let trip=lookup || !path.isEmpty || circuit || ["aller retour safari","aller retour sur safari","teste safari"].contains(q)
+        let probe64=["test notion","teste notion","aller retour notion"].contains(q)
+        let trip=probe64 || lookup || !path.isEmpty || circuit || ["aller retour safari","aller retour sur safari","teste safari"].contains(q)
         let scan=["inspecte l ecran","observe l ecran","lis l ecran","etat ecran"].contains(q)
         guard trip || scan || apps[q] != nil else{
             reader.heard57(phrase)
@@ -372,7 +373,7 @@ final class SessionController: ObservableObject {
         moving57=true
         var passed=false
         defer {
-            if trip {
+            if trip && token57==epoch {
                 score59(q,passed,reader)
                 if reader.retain112 {Task {await reader.save112()}}
             }
@@ -381,7 +382,7 @@ final class SessionController: ObservableObject {
         reader.heard57(phrase)
         if trip {lastRoute63=[];await reader.context58(show:false)}
         var targets:[String] = circuit ? ["com.apple.mobilesafari","com.apple.DocumentsApp",me] : trip ? ["com.apple.mobilesafari",me] : [apps[q] ?? ""]
-        if lookup {targets=["notion.id",me]}
+        if lookup || probe64 {targets=["notion.id",me]}
         if !path.isEmpty {targets=path}
         if trip {reader.heard57("2 Model → 3 Model+Action · "+targets.joined(separator:" → "))}
         var phase62="observation initiale"
@@ -405,10 +406,25 @@ final class SessionController: ObservableObject {
                     return true
                 }
                 let shouldOpen = !target.isEmpty && (first || target != seen.appBundleID || (target==me && !reader.foreground61))
+                var pending64:RunnerError?
                 if shouldOpen {
                     reader.heard57("Ouverture demandée · "+target)
                     phase62="ouverture "+target
-                    try await phone.launchKnown61(target)
+                    var accepted64=false
+                    if target=="notion.id",reader.foreground61,let url=URL(string:"notion://") {
+                        accepted64=await UIApplication.shared.open(url,options:[:])
+                        guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
+                        reader.heard57(accepted64 ? "Notion · demande native acceptée, écran à vérifier" : "Notion · lien indisponible, essai iCTRL")
+                    }
+                    if !accepted64 {
+                        do {try await phone.launchKnown61(target)}
+                        catch let failure as RunnerError {
+                            guard token57==epoch,self.loop === loop,!Task.isCancelled else{return true}
+                            guard failure.mayObserve64 else{throw failure}
+                            pending64=failure
+                            reader.heard57("Ouverture incertaine · "+failure.summary64+" · vérification sans relance")
+                        }
+                    }
                     phase62="contrôle "+target
                 }
                 var actual=seen
@@ -430,6 +446,10 @@ final class SessionController: ObservableObject {
                 if target==me && reader.foreground61 && departed {returned=true}
                 let exact = !observed.isEmpty && (target.isEmpty || target==observed) && (target != me || reader.foreground61)
                 guard returned || (exact && (!first || origin != target || departed)) else {
+                    if let failure=pending64 {
+                        reader.receipt57("Non confirmé · cible "+target+" · écran "+observed+" · "+failure.summary64)
+                        return true
+                    }
                     reader.receipt57("Non confirmé · cible "+target+" · iCTRL "+(observed.isEmpty ? "identifiant vide":observed)+" · fenêtre Master active "+String(reader.foreground61))
                     return true
                 }
@@ -476,7 +496,8 @@ final class SessionController: ObservableObject {
         }catch{
             if token57==epoch {
                 let err=error as NSError
-                reader.receipt57("iCTRL interrompu · "+err.domain+" · "+String(err.code)+" · "+phase62+" · dis Pilote, observe l écran.")
+                let detail=(error as? RunnerError)?.summary64 ?? (err.domain+" · "+String(err.code))
+                reader.receipt57("iCTRL interrompu · "+phase62+" · "+detail)
             }
         }
         return true

@@ -1,4 +1,4 @@
-// Modified for the local reader and opt-in cross-app voice session, build 62.
+// Modified for the local reader and opt-in cross-app voice session, build 64.
 import SwiftUI
 import ReplayKit
 import WebKit
@@ -728,7 +728,7 @@ private struct PilotDeck59: View {
             ScrollView(.horizontal,showsIndicators:true){
                 HStack {
                     Button("＋ Touche"){edit.toggle()}
-                    ForEach(["Aller retour Safari","Mes touches","Observe l écran","Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
+                    ForEach(["Test Notion","Aller retour Safari","Mes touches","Observe l écran","Circuit iPad","Recherche Notion","Contexte","Relais GPT","Nouveau raccourci","Sauvegarde la session","Exporter"],id:\.self){name in
                         Button(name){Task{await session.press59(name)}}
                     }
                     ForEach(Array(session.keys59.keys.sorted()),id:\.self){name in
