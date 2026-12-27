@@ -22,6 +22,8 @@ configFiles:
 settings:
   base:
     CODE_SIGN_STYLE: Automatic
+    SWIFT_COMPILATION_MODE: singlefile
+    SWIFT_OPTIMIZATION_LEVEL: "-Onone"
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.8.43"
     CURRENT_PROJECT_VERSION: "66"
