@@ -151,10 +151,18 @@ public enum PIFusion72 {
                 let response=try await infer(task,nil,48)
                 try guardRun()
                 let result=response.trimmingCharacters(in:CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn:".«»“”\""))).lowercased()
-                guard let payee=s.payee,result==payee.lowercased() else {
+                // Some small models echo the entire sentence. Parse that form only
+                // if both roles and the verb match, with no trailing content.
+                guard let payee=s.payee else {throw Fault("Rôle manquant.")}
+                let method:String
+                if result==payee.lowercased() {
+                    method="Prénom isolé par le modèle"
+                } else if s.matches(response),result.split(whereSeparator:{$0.isWhitespace}).last.map(String.init)==payee.lowercased() {
+                    method="Phrase confirmée. Rôle extrait par la règle locale"
+                } else {
                     throw Fault("Seconde lecture du bénéficiaire non concluante. Aucun brouillon.")
                 }
-                verified+="\nQui reçoit le remboursement ? "+payee
+                verified+="\nQui reçoit le remboursement ? "+payee+"\n"+method
             } else if generate {
                 let question=base+context+"\nPiste de recherche pour cette étape. Écris seulement 3 à 5 mots-clés français sur une ligne."
                 let output=try await infer(question,nil,60)

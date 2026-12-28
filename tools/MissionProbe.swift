@@ -17,7 +17,7 @@ import CModel
             let fields:[String:Any]=["uid":"synthetic\(index)","rev":1,"revision":0,"payer":from,"payee":to,"query":from+" rembourse "+to,"version":"test","goal":from+" doit rembourser "+to,"must":"Brouillon privé sans envoi","context":"test","node":"r4b4","role":"lecture","at":"now","step":2,"total":3,"user":"fixture","trail":["r4b4"],"sim":true,"refs":[]]
             let raw=String(decoding:try JSONSerialization.data(withJSONObject:fields),as:UTF8.self)
             let s=try U.read(raw)
-            print("PI76 started=\(index)")
+            print("PI77 started=\(index)")
             var seen=0
             let ocr=try String(contentsOfFile:name+".txt",encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
             let data=try Data(contentsOf:URL(fileURLWithPath:name+".png"))
@@ -48,20 +48,21 @@ import CModel
                         rc=image.withUnsafeBytes {buf in pi_vision69(path,proj,prompt,buf.bindMemory(to:UInt8.self).baseAddress,Int32(image.count),&out,8192,epoch,1,&warm)}
                     }else{rc=pi_dialog(path,prompt,&out,8192,epoch,Int32(cap))}
                     let value=String(cString:out).trimmingCharacters(in:.whitespacesAndNewlines)
-                    print("PI76 case=\(index) image=\(picture != nil) rc=\(rc) warm=\(warm) result=\(value.prefix(140))")
+                    print("PI77 case=\(index) image=\(picture != nil) rc=\(rc) warm=\(warm) result=\(value.prefix(140))")
                     guard rc==0 else{throw U.Fault("model")}
                     return value
                 },saved:{row in
                     precondition(row.text.contains("Débiteur · "+from+"\nBénéficiaire · "+to+"\nAucun paiement ni envoi."))
-                    print("PI76 saved=\(index) data="+Data(row.text.utf8).base64EncodedString())
+                    print("PI77 path=",row.text.contains("Rôle extrait par la règle locale") ? "grammar":"single")
+                    print("PI77 saved=\(index) data="+Data(row.text.utf8).base64EncodedString())
                     total+=1
                 })
                 results.append(true)
-            }catch{print("PI76 stopped=\(index) reason="+error.localizedDescription);results.append(false)}
-            print("PI76 case=\(index) OCR=\(ocr) writes=\(seen) loads=\(pi_loads72()) hits=\(pi_hits72())")
+            }catch{print("PI77 stopped=\(index) reason="+error.localizedDescription);results.append(false)}
+            print("PI77 case=\(index) OCR=\(ocr) writes=\(seen) loads=\(pi_loads72()) hits=\(pi_hits72())")
             if index==1 || index==2 {precondition(seen==0)}
         }
-        print("PI76 outcome=",results,"saved=",total,"loads=",pi_loads72(),"hits=",pi_hits72())
+        print("PI77 outcome=",results,"saved=",total,"loads=",pi_loads72(),"hits=",pi_hits72())
         let verdict=results==[true,false,false,true] && total==2 && pi_loads72()==1 && pi_hits72()==3
         if !verdict {
             // Diagnostics do not change the result of the mission or touch a draft.
@@ -73,7 +74,7 @@ import CModel
                 {
                     var out=[CChar](repeating:0,count:8192)
                     let rc=pi_dialog(path,q,&out,8192,epoch,48)
-                    print("PI76 question=",q.replacingOccurrences(of:"\n",with:" "),rc,String(cString:out).prefix(70))
+                    print("PI77 question=",q.replacingOccurrences(of:"\n",with:" "),rc,String(cString:out).prefix(70))
                 }
             }
         }

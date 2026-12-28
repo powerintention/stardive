@@ -44,7 +44,7 @@ final class PIScroll73Tests:XCTestCase {
         XCTAssertTrue(s.matches(" « Nina rembourse Hugo. » "))
         XCTAssertFalse(s.matches("Nina rembourse Hugo ou Leo."))
         XCTAssertFalse(s.matches("Hugo rembourse Nina"))
-        for fault in ["none","ocr","vision","readback","ambiguous","role"]{
+        for fault in ["none","ocr","vision","readback","ambiguous","role","echo","wrongEcho","extra"]{
             var writes=0,stored=0,data=""
             let reversed="Hugo rembourse Nina"
             do{
@@ -62,13 +62,19 @@ final class PIScroll73Tests:XCTestCase {
                     sensor.reading=fault=="ocr" ? reversed:message
                     return sensor
                 },memory:{_ in ""},infer:{q,image,_ in
-                    if image == nil {XCTAssertTrue(q.hasSuffix(message+" =>"));return fault=="role" ? "Nina":"Hugo."}
+                    if image == nil {XCTAssertTrue(q.hasSuffix(message+" =>"));switch fault {
+                        case "role":return "Nina"
+                        case "echo":return message+"."
+                        case "wrongEcho":return reversed+"."
+                        case "extra":return "Nina rembourse Hugo ou Hugo"
+                        default:return "Hugo."
+                    }}
                     return fault=="vision" ? reversed:(fault=="ambiguous" ? message+" ou Leo":message)
                 },saved:{x in stored+=1;XCTAssertTrue(x.text.contains("Débiteur · Nina\nBénéficiaire · Hugo"))})
-                XCTAssertEqual(fault,"none")
-            }catch{XCTAssertNotEqual(fault,"none")}
-            XCTAssertEqual(stored,fault=="none" ? 1:0)
-            XCTAssertEqual(writes,["none","readback"].contains(fault) ? 1:0)
+                XCTAssertTrue(["none","echo"].contains(fault))
+            }catch{XCTAssertFalse(["none","echo"].contains(fault))}
+            XCTAssertEqual(stored,["none","echo"].contains(fault) ? 1:0)
+            XCTAssertEqual(writes,["none","echo","readback"].contains(fault) ? 1:0)
         }
     }
 }
