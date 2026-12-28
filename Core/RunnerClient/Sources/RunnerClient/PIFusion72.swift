@@ -146,7 +146,8 @@ public enum PIFusion72 {
             var terms=""
             if s.isDraft {
                 // A fresh text context only sees the transcription. No names from the goal.
-                let task="Which person receives the money in this French sentence? Reply only with the first name of the recipient.\n"+observed
+                // Only the two strictly recognized French forms put the recipient last.
+                let task="Copy the LAST word of the sentence. Output only that word.\nExample: Sam rembourse Alex => Alex\nExample: Alex rembourse Sam => Sam\n"+observed.trimmingCharacters(in:CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn:".«»“”\"")))+" =>"
                 let response=try await infer(task,nil,48)
                 try guardRun()
                 let result=response.trimmingCharacters(in:CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn:".«»“”\""))).lowercased()

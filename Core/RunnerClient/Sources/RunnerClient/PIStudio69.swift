@@ -38,6 +38,19 @@ public enum PIStudio69 {
             PIFlow67.words(question) != PIFlow67.words(terms)
         }
     }
+    // Veto an exchange of two terms across a stable pivot even for a verb never seen before.
+    static func crossed76(_ a:String,_ b:String)->Bool {
+        func tokens(_ text:String)->[String] {
+            let filler:Set<String>=["le","la","les","de","du","un","une","des","pour","au","aux","en","sur","et","merci"]
+            var seen=Set<String>()
+            return text.lowercased().precomposedStringWithCanonicalMapping.split{!$0.isLetter && !$0.isNumber}.map(String.init).filter{$0.count>=2 && !filler.contains($0) && seen.insert($0).inserted}
+        }
+        let left=tokens(a),right=tokens(b)
+        let l=left.filter{right.contains($0)},r=right.filter{left.contains($0)}
+        guard l.count==r.count else{return true}
+        let diff=l.indices.filter{l[$0] != r[$0]}
+        return diff.count==2 && (diff[1]-diff[0])>1
+    }
     // Retrieve only a vocabulary hint. Nothing from this path can grant or extend a permission.
     public static func suggestion(_ all:[Lens],user:String,q:String,version:String)->Lens? {
         guard accepts(q) else{return nil}
@@ -50,7 +63,7 @@ public enum PIStudio69 {
             let ref=PIFlow67.words(item.question).subtracting(neutral)
             guard boundary==constraints(item.question),tokens.isSubset(of:ref) || ref.isSubset(of:tokens) else{continue}
             let common=ref.intersection(tokens).count
-            guard common>=2 else{continue}
+            guard common>=2,!crossed76(item.question,q) else{continue}
             let score=Double(2*common)/Double(ref.count+tokens.count)
             guard score>=0.60 else{continue}
             if score>bestScore {second=bestScore;bestScore=score;best=item}

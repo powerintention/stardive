@@ -154,7 +154,7 @@ window.piFusion72=(op,key,arg='')=>{
  banner.textContent='FloW · bilan à relire sur cette étape.'
  return 'OK'
 }
-component('p',explain,'FloW 75 · choisis une étape lue et ouvre le volet natif FloW → Mission. Le bilan reste dans la copie compacte. Relis le texte avant toute validation.')
+component('p',explain,'FloW 76 · choisis une étape lue et ouvre le volet natif FloW → Mission. Le bilan reste dans la copie compacte. Relis le texte avant toute validation.')
 
 
  job=engine.create(goal.value,must.value,'',plan.value,start.value,true)
@@ -162,7 +162,7 @@ component('p',explain,'FloW 75 · choisis une étape lue et ouvre le volet natif
 (#"""
 ⏳ Path Sequence · 7 jours
 """#,#"""
-⏳ Path Sequence · 7 jours · FloW 75
+⏳ Path Sequence · 7 jours · FloW 76
 """#),
 (#"""
 window.piRead131=function(q,doc){
@@ -175,8 +175,29 @@ window.piRead131=function(q,doc,u){
  const rows=window.piTutor72?window.piTutor72.rows(q,n,u).slice(0,3):index131.scan(q,n,3)
 """#),
 (#"""
+ const key=q=>(ordered(q)?words(q):words(q).sort()).join(' ')+guard(q)
+"""#,#"""
+ const key=q=>JSON.stringify([tokens76(q),guard(q)])
+"""#),
+(#"""
+   if(substitution132(a,b))continue
+"""#,#"""
+   if(substitution132(a,b)||crossed76(q,x.q))continue
+"""#),
+(#"""
  function ordered(q){
 """#,#"""
+ // A pair exchanging places across a stable pivot can invert roles even with an unseen verb.
+ // Mere rotation of phrases is not enough.
+ function tokens76(q){
+  return [...new Set(q.toLowerCase().normalize('NFC').split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>=2&&!/^(le|la|les|de|du|un|une|des|pour|au|aux|en|sur|et|merci)$/.test(w)))]
+ }
+ function crossed76(a,b){
+  const left=tokens76(a),right=tokens76(b)
+  const l=left.filter(x=>right.includes(x)),r=right.filter(x=>left.includes(x))
+  const diff=l.map((x,i)=>x===r[i]?-1:i).filter(i=>i>=0)
+  return diff.length===2&&diff[1]-diff[0]>1
+ }
  function ordered(q){
   if(/(?:→|<-|->|⇄)|\b(?:via|paie|paye|payer|donne|donner|prete|prête|prêter|recoit|reçoit|rend|doit(?!-il)|doivent(?!-ils)|recevoir|vire|verser|verse|vend|achete|achète|soutient|emmene|accompagne|invite|délègue|dirige|aide|confie|transmet|partage|envoie|finance|livre|prend|autorise|interdit|autoriser|rembours\w*|h[ée]berg\w*)\b/iu.test(q))return true
 """#),

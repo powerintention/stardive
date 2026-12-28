@@ -62,7 +62,7 @@ final class PIScroll73Tests:XCTestCase {
                     sensor.reading=fault=="ocr" ? reversed:message
                     return sensor
                 },memory:{_ in ""},infer:{q,image,_ in
-                    if image == nil {XCTAssertTrue(q.hasSuffix(message));return fault=="role" ? "Nina":"Hugo."}
+                    if image == nil {XCTAssertTrue(q.hasSuffix(message+" =>"));return fault=="role" ? "Nina":"Hugo."}
                     return fault=="vision" ? reversed:(fault=="ambiguous" ? message+" ou Leo":message)
                 },saved:{x in stored+=1;XCTAssertTrue(x.text.contains("Débiteur · Nina\nBénéficiaire · Hugo"))})
                 XCTAssertEqual(fault,"none")

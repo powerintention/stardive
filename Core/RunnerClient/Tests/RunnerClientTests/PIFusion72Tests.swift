@@ -16,6 +16,15 @@ final class PIFusion72Tests:XCTestCase {
         XCTAssertThrowsError(try U.read(raw(1,goal:String(repeating:"a",count:701))))
         XCTAssertThrowsError(try U.read(raw(1,goal:"a\u{0000}b")))
     }
+    func testUnlistedAction(){
+        for verb in ["présente","recommande","montre","confirme","raconte","remet","transfère","passe","rend"] {
+            let x=PIStudio69.Lens(user:"u",question:"Alix "+verb+" le dossier à Sami",terms:"piste locale",version:"v")
+            XCTAssertNil(PIStudio69.suggestion([x],user:"u",q:"Sami "+verb+" le dossier à Alix",version:"v"))
+            XCTAssertNotNil(PIStudio69.suggestion([x],user:"u",q:x.question+" merci",version:"v"))
+        }
+        XCTAssertFalse(PIStudio69.crossed76("quelle option retenir","option retenir quelle"))
+        XCTAssertTrue(PIStudio69.crossed76("Alix parle à Jean","Jean parle à Alix"))
+    }
     func testOrdering(){
         let a=PIStudio69.Lens(user:"A",question:"trajet de Paris vers Versailles",terms:"deux villes",version:"v")
         XCTAssertNil(PIStudio69.suggestion([a],user:"A",q:"trajet de Versailles vers Paris",version:"v"))
